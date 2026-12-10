@@ -113,7 +113,7 @@ describe('Spreadsheet import/export security and compatibility regressions', () 
       errors: [],
     });
 
-    // Native Excel Date cell normalization to YYYY-MM-DD
+    // Native Excel Date cell normalization to YYYY-MM-DD (local midnight preserves calendar day across timezones)
     const ws = XLSX.utils.json_to_sheet([
       {
         medicine_name: 'Insulin Glargine',
@@ -122,7 +122,7 @@ describe('Spreadsheet import/export security and compatibility regressions', () 
         manufacturer: 'Novo Nordisk',
         available_quantity: 80,
         minimum_required: 25,
-        expiry_date: new Date(Date.UTC(2027, 9, 5)),
+        expiry_date: new Date(2027, 9, 5),
         unit: 'Pens',
       },
     ]);
@@ -137,7 +137,8 @@ describe('Spreadsheet import/export security and compatibility regressions', () 
     expect(dateParsed).toHaveLength(1);
     expect(dateParsed[0].expiry_date).toBe('2027-10-05');
     expect(dateParsed[0].errors).toEqual([]);
-    expect(normalizeSpreadsheetDate(new Date(Date.UTC(2028, 0, 9)))).toBe('2028-01-09');
+    expect(normalizeSpreadsheetDate(new Date(2027, 10, 30, 0, 0, 0, 0))).toBe('2027-11-30');
+    expect(normalizeSpreadsheetDate(new Date(2028, 0, 9, 0, 0, 0, 0))).toBe('2028-01-09');
   });
 
   it('validates row errors, impossible dates, in-file duplicates, and add_new vs update_existing modes', () => {
