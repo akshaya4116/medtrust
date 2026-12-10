@@ -76,15 +76,20 @@ export function formatRelativeTime(iso: string | null | undefined): string {
   return `${Math.floor(diffSec / 86400)}d ago`;
 }
 
+export function escapeCsvCell(val: string | number | null | undefined): string {
+  let str = String(val ?? '');
+  // Neutralize spreadsheet formula prefixes while preserving plain negative numbers
+  if (/^[=+@]/.test(str) || (/^-/.test(str) && !/^-\d+(\.\d+)?$/.test(str))) {
+    str = `'${str}`;
+  }
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export function downloadCsv(filename: string, headers: string[], rows: (string | number | null | undefined)[][]): void {
-  const escapeCell = (val: string | number | null | undefined) => {
-    const str = String(val ?? '');
-    if (/[",\n]/.test(str)) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  };
-  const csv = [headers.map(escapeCell).join(','), ...rows.map((r) => r.map(escapeCell).join(','))].join('\n');
+  const csv = [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))].join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

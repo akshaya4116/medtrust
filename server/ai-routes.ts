@@ -369,8 +369,13 @@ export function createAiRouter() {
     }
 
     const body = req.body || {};
+    const requestedHospitalId = body.hospital_id ? String(body.hospital_id).trim() : '';
+    if (!isAdminEdit && requestedHospitalId && requestedHospitalId !== user.hospital_id) {
+      res.status(403).json({ error: 'You can only log consumption for your own hospital.' });
+      return;
+    }
     const targetHospitalId = isAdminEdit
-      ? String(body.hospital_id || '').trim()
+      ? requestedHospitalId
       : String(user.hospital_id || '');
     const medicineId = String(body.medicine_id || '').trim();
     const recordDate = String(body.record_date || new Date().toISOString().slice(0, 10)).trim();
@@ -379,10 +384,6 @@ export function createAiRouter() {
 
     if (!targetHospitalId || !medicineId) {
       res.status(400).json({ error: 'Hospital and medicine are required.' });
-      return;
-    }
-    if (!isAdminEdit && targetHospitalId !== user.hospital_id) {
-      res.status(403).json({ error: 'You can only log consumption for your own hospital.' });
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(recordDate) || isNaN(Date.parse(recordDate))) {

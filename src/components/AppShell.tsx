@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   LayoutDashboard,
@@ -139,6 +139,19 @@ export function AppShell({
   const [profileOpen, setProfileOpen] = useState(false);
 
   const navItems = useMemo(() => (user ? getNavItemsForUser(user) : []), [user]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMenuOpen(false);
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   if (!user) return null;
 
   const activeItem = navItems.find((i) => i.path === currentPath);
@@ -160,6 +173,12 @@ export function AppShell({
 
   return (
     <div className="min-h-screen bg-[#F7F9FC] flex">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[70] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[#1E6B57] focus:text-white focus:text-sm focus:font-semibold"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Collapsible Sidebar */}
       <aside
         className={`hidden lg:flex flex-col bg-white border-r border-[#E7EDF2] sticky top-0 h-screen transition-all duration-200 shrink-0 ${
@@ -203,7 +222,7 @@ export function AppShell({
           </div>
         )}
 
-        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5">
+        <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = currentPath === item.path;
@@ -212,6 +231,7 @@ export function AppShell({
                 key={item.path}
                 type="button"
                 onClick={() => handleNavClick(item.path)}
+                aria-current={active ? 'page' : undefined}
                 title={collapsed ? item.label : undefined}
                 className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 ${
                   active
@@ -272,6 +292,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close navigation menu"
                   className="p-1.5 rounded-lg text-[#718096] hover:bg-[#F7F9FC]"
                 >
                   <X className="w-4 h-4" />
@@ -281,7 +302,7 @@ export function AppShell({
                 <div className="text-xs font-semibold text-[#1E6B57]">{roleLabel}</div>
                 {user.hospital_name && <div className="text-xs text-[#718096] truncate">{user.hospital_name}</div>}
               </div>
-              <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5">
+              <nav aria-label="Mobile navigation" className="flex-1 overflow-y-auto px-2.5 py-3 space-y-0.5">
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const active = currentPath === item.path;
@@ -290,6 +311,7 @@ export function AppShell({
                       key={item.path}
                       type="button"
                       onClick={() => handleNavClick(item.path)}
+                      aria-current={active ? 'page' : undefined}
                       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium ${
                         active ? 'bg-[#EAF7F1] text-[#1E6B57]' : 'text-[#4A5568] hover:bg-[#F7F9FC]'
                       }`}
@@ -347,6 +369,8 @@ export function AppShell({
                   setProfileOpen(false);
                 }}
                 aria-label="Notifications"
+                aria-expanded={notifOpen}
+                aria-haspopup="dialog"
                 className="relative p-2 rounded-lg text-[#4A5568] hover:text-[#253449] hover:bg-[#F7F9FC] transition-colors"
               >
                 <Bell className="w-5 h-5" />
@@ -438,6 +462,9 @@ export function AppShell({
                   setProfileOpen((v) => !v);
                   setNotifOpen(false);
                 }}
+                aria-label="Account menu"
+                aria-expanded={profileOpen}
+                aria-haspopup="menu"
                 className="flex items-center gap-2.5 pl-1.5 pr-2.5 py-1 rounded-lg hover:bg-[#F7F9FC] transition-colors"
               >
                 <Avatar name={user.full_name} url={user.avatar_url} size="sm" />
@@ -497,6 +524,8 @@ export function AppShell({
 
         {/* Page Container with Smooth Transition */}
         <main
+          id="main-content"
+          tabIndex={-1}
           className="flex-1 p-5 lg:p-7 max-w-[1440px] w-full mx-auto"
           onClick={() => {
             if (notifOpen) setNotifOpen(false);

@@ -193,6 +193,14 @@ export function StockUpdatesPage({ historyOnly = false }: { historyOnly?: boolea
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!/\.(csv|xlsx|xls)$/i.test(file.name)) {
+      notify('Unsupported file format. Please upload a .csv, .xlsx, or .xls file.', 'error');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      notify('File exceeds the 2 MB upload limit. Split large inventories into smaller batches.', 'error');
+      return;
+    }
     setImportFileName(file.name);
     setImportResult(null);
 

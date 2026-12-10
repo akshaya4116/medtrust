@@ -533,10 +533,18 @@ export function createApiRouter(): express.Router {
     const state = String(body.state || 'Telangana').trim();
     const postal_code = String(body.postal_code || '500001').trim();
     const beds = Math.max(10, Number(body.beds) || 80);
-    const certFileName = String(body.cert_file_name || 'Registration_Certificate.pdf').trim();
+    const certFileName = sanitizeDocumentFileName(body.cert_file_name);
 
     if (!name || !registration_number || !contact_person || !email || password.length < 8 || !phone || !address) {
       res.status(400).json({ error: 'All required hospital fields and a password (min 8 characters) must be provided.' });
+      return;
+    }
+    if (!isValidEmail(email)) {
+      res.status(400).json({ error: 'Please provide a valid email address.' });
+      return;
+    }
+    if (!certFileName) {
+      res.status(400).json({ error: 'Invalid certificate filename. Only PDF, PNG, JPG, JPEG, or WEBP filenames are permitted.' });
       return;
     }
 
@@ -713,8 +721,14 @@ export function createApiRouter(): express.Router {
       return;
     }
 
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), user.id);
-    logActivity(user, 'Changed Password', 'User', user.id, 'Account password updated.');
+    const pwdTx = db.transaction(() => {
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(newPassword), user.id);
+      if (req.token) {
+        db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(user.id, req.token);
+      }
+      logActivity(user, 'Changed Password', 'User', user.id, 'Account password updated and other active sessions invalidated.');
+    });
+    pwdTx();
     res.json({ ok: true });
   });
 
@@ -939,42 +953,61 @@ export function createApiRouter(): express.Router {
       return;
     }
 
-    const docs = (db.prepare('SELECT * FROM hospital_documents WHERE hospital_id = ? ORDER BY uploaded_at DESC').all(id) as any[]).map(
-      (d) => ({ ...d, pages: safeJsonParse(d.pages_json, []) })
-    );
-    const reviews = (db.prepare('SELECT * FROM hospital_reviews WHERE hospital_id = ? ORDER BY created_at DESC').all(id) as any[]).map(
-      (r) => ({
-        ...r,
-        missing_docs: safeJsonParse(r.missing_docs_json, []),
-        mismatches: safeJsonParse(r.mismatches_json, []),
-      })
-    );
-    const inventory = getAllEnrichedInventory(user.hospital_id).filter((i) => i.hospital_id === id);
-    const pharmacists = db
-      .prepare("SELECT id, full_name, email, phone, designation, status, created_at FROM users WHERE role = 'pharmacist' AND hospital_id = ?")
-      .all(id);
-    const requests = db
-      .prepare(
-        `SELECT r.*, rh.name as requester_hospital_name, sh.name as supplier_hospital_name, m.name as medicine_name, m.unit as medicine_unit
-         FROM medicine_requests r
-         JOIN hospitals rh ON rh.id = r.requester_hospital_id
-         JOIN hospitals sh ON sh.id = r.supplier_hospital_id
-         JOIN medicines m ON m.id = r.medicine_id
-         WHERE r.requester_hospital_id = ? OR r.supplier_hospital_id = ?
-         ORDER BY r.updated_at DESC LIMIT 20`
-      )
-      .all(id, id);
-    const transfers = db
-      .prepare(
-        `SELECT t.*, sh.name as sender_hospital_name, rh.name as receiver_hospital_name, m.name as medicine_name, m.unit as medicine_unit
-         FROM transfers t
-         JOIN hospitals sh ON sh.id = t.sender_hospital_id
-         JOIN hospitals rh ON rh.id = t.receiver_hospital_id
-         JOIN medicines m ON m.id = t.medicine_id
-         WHERE t.sender_hospital_id = ? OR t.receiver_hospital_id = ?
-         ORDER BY t.updated_at DESC LIMIT 20`
-      )
-      .all(id, id);
+    const isAdminOrOwnHospital = user.role === 'admin' || user.hospital_id === id;
+    const canViewComplianceDocs = isAdminOrOwnHospital || user.role === 'reviewer';
+    const canViewOperationalDetails = isAdminOrOwnHospital;
+
+    const docs = canViewComplianceDocs
+      ? (db.prepare('SELECT * FROM hospital_documents WHERE hospital_id = ? ORDER BY uploaded_at DESC').all(id) as any[]).map(
+          (d) => ({ ...d, pages: safeJsonParse(d.pages_json, []) })
+        )
+      : [];
+    const reviews = canViewComplianceDocs
+      ? (db.prepare('SELECT * FROM hospital_reviews WHERE hospital_id = ? ORDER BY created_at DESC').all(id) as any[]).map(
+          (r) => ({
+            ...r,
+            missing_docs: safeJsonParse(r.missing_docs_json, []),
+            mismatches: safeJsonParse(r.mismatches_json, []),
+          })
+        )
+      : [];
+    const inventory =
+      user.role === 'reviewer'
+        ? []
+        : getAllEnrichedInventory(user.hospital_id).filter(
+            (i) => i.hospital_id === id && (isAdminOrOwnHospital || i.hospital_verification_status === 'Verified')
+          );
+    const pharmacists = canViewOperationalDetails
+      ? db
+          .prepare("SELECT id, full_name, email, phone, designation, status, created_at FROM users WHERE role = 'pharmacist' AND hospital_id = ?")
+          .all(id)
+      : [];
+    const requests = canViewOperationalDetails
+      ? db
+          .prepare(
+            `SELECT r.*, rh.name as requester_hospital_name, sh.name as supplier_hospital_name, m.name as medicine_name, m.unit as medicine_unit
+             FROM medicine_requests r
+             JOIN hospitals rh ON rh.id = r.requester_hospital_id
+             JOIN hospitals sh ON sh.id = r.supplier_hospital_id
+             JOIN medicines m ON m.id = r.medicine_id
+             WHERE r.requester_hospital_id = ? OR r.supplier_hospital_id = ?
+             ORDER BY r.updated_at DESC LIMIT 20`
+          )
+          .all(id, id)
+      : [];
+    const transfers = canViewOperationalDetails
+      ? db
+          .prepare(
+            `SELECT t.*, sh.name as sender_hospital_name, rh.name as receiver_hospital_name, m.name as medicine_name, m.unit as medicine_unit
+             FROM transfers t
+             JOIN hospitals sh ON sh.id = t.sender_hospital_id
+             JOIN hospitals rh ON rh.id = t.receiver_hospital_id
+             JOIN medicines m ON m.id = t.medicine_id
+             WHERE t.sender_hospital_id = ? OR t.receiver_hospital_id = ?
+             ORDER BY t.updated_at DESC LIMIT 20`
+          )
+          .all(id, id)
+      : [];
 
     res.json({
       hospital: {
@@ -1202,6 +1235,10 @@ export function createApiRouter(): express.Router {
 
   router.get('/inventory', requireAuth, (req: AuthedRequest, res: Response) => {
     const user = req.user!;
+    if (user.role === 'reviewer') {
+      res.status(403).json({ error: 'Compliance reviewers do not have access to hospital inventory records.' });
+      return;
+    }
     if (user.role === 'admin' && !hasAdminPermission(user, 'view_inventory')) {
       res.status(403).json({ error: 'Missing permission: view_inventory' });
       return;
@@ -1234,7 +1271,12 @@ export function createApiRouter(): express.Router {
     }
 
     const body = req.body || {};
-    const targetHospitalId = isAdminEdit ? String(body.hospital_id || '') : user.hospital_id;
+    const requestedHospitalId = body.hospital_id ? String(body.hospital_id).trim() : '';
+    if (!isAdminEdit && requestedHospitalId && requestedHospitalId !== user.hospital_id) {
+      res.status(403).json({ error: 'You can only add inventory to your own hospital.' });
+      return;
+    }
+    const targetHospitalId = isAdminEdit ? requestedHospitalId : user.hospital_id;
     if (!targetHospitalId) {
       res.status(400).json({ error: 'Hospital ID is required.' });
       return;
@@ -1543,6 +1585,10 @@ export function createApiRouter(): express.Router {
 
   router.get('/stock-transactions', requireAuth, (req: AuthedRequest, res: Response) => {
     const user = req.user!;
+    if (user.role === 'reviewer') {
+      res.status(403).json({ error: 'Compliance reviewers do not have access to hospital stock transaction ledgers.' });
+      return;
+    }
     if (user.role === 'admin' && !hasAdminPermission(user, 'view_inventory')) {
       res.status(403).json({ error: 'Missing permission: view_inventory' });
       return;
@@ -1583,12 +1629,21 @@ export function createApiRouter(): express.Router {
       return;
     }
 
-    const targetHospitalId = isAdminEdit ? String(req.body?.hospital_id || '') : user.hospital_id;
+    const requestedHospitalId = req.body?.hospital_id ? String(req.body.hospital_id).trim() : '';
+    if (!isAdminEdit && requestedHospitalId && requestedHospitalId !== user.hospital_id) {
+      res.status(403).json({ error: 'You can only import inventory for your own hospital.' });
+      return;
+    }
+    const targetHospitalId = isAdminEdit ? requestedHospitalId : user.hospital_id;
     const mode = req.body?.mode === 'update_existing' ? 'update_existing' : 'add_new';
     const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
 
     if (!targetHospitalId || rows.length === 0) {
       res.status(400).json({ error: 'Hospital and at least one inventory row are required.' });
+      return;
+    }
+    if (rows.length > 500) {
+      res.status(400).json({ error: 'Bulk import is limited to 500 rows per upload.' });
       return;
     }
 
@@ -1757,6 +1812,10 @@ export function createApiRouter(): express.Router {
   // --- Medicine Requests (Canonical Synchronized Record) ---
   router.get('/requests', requireAuth, (req: AuthedRequest, res: Response) => {
     const user = req.user!;
+    if (user.role === 'reviewer') {
+      res.status(403).json({ error: 'Compliance reviewers do not have access to hospital medicine requests.' });
+      return;
+    }
     if (user.role === 'admin' && !hasAdminPermission(user, 'view_requests')) {
       res.status(403).json({ error: 'Missing permission: view_requests' });
       return;
@@ -1823,6 +1882,10 @@ export function createApiRouter(): express.Router {
 
     if (!reqHosp || !supHosp || !med) {
       res.status(404).json({ error: 'Hospital or medicine record not found.' });
+      return;
+    }
+    if (reqHosp.verification_status !== 'Verified') {
+      res.status(403).json({ error: 'Only verified hospitals can submit medicine redistribution requests.' });
       return;
     }
     if (supHosp.verification_status !== 'Verified') {
@@ -2183,6 +2246,10 @@ export function createApiRouter(): express.Router {
   // --- Transfers & City Map ---
   router.get('/transfers', requireAuth, (req: AuthedRequest, res: Response) => {
     const user = req.user!;
+    if (user.role === 'reviewer') {
+      res.status(403).json({ error: 'Compliance reviewers do not have access to medicine transfers.' });
+      return;
+    }
     if (user.role === 'admin' && !hasAdminPermission(user, 'manage_transfers') && !hasAdminPermission(user, 'view_maps')) {
       res.status(403).json({ error: 'Missing permission to view transfers.' });
       return;
@@ -2536,7 +2603,25 @@ export function createApiRouter(): express.Router {
   });
 
   router.patch('/notifications/:id/read', requireAuth, (req: AuthedRequest, res: Response) => {
-    db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ?').run(req.params.id);
+    const user = req.user!;
+    let result: { changes: number };
+    if (user.role === 'admin') {
+      result = db
+        .prepare("UPDATE notifications SET is_read = 1 WHERE id = ? AND (user_id = ? OR target_role = 'admin')")
+        .run(req.params.id, user.id);
+    } else if (user.role === 'reviewer') {
+      result = db
+        .prepare("UPDATE notifications SET is_read = 1 WHERE id = ? AND (user_id = ? OR target_role = 'reviewer')")
+        .run(req.params.id, user.id);
+    } else {
+      result = db
+        .prepare('UPDATE notifications SET is_read = 1 WHERE id = ? AND (user_id = ? OR target_hospital_id = ? OR target_role = ?)')
+        .run(req.params.id, user.id, user.hospital_id, user.role);
+    }
+    if (!result.changes) {
+      res.status(404).json({ error: 'Notification not found in your authorized scope.' });
+      return;
+    }
     res.json({ ok: true });
   });
 
@@ -2593,10 +2678,10 @@ export function createApiRouter(): express.Router {
     const phone = String(req.body?.phone || '').trim();
     const designation = String(req.body?.designation || 'Clinical Pharmacist').trim();
     const hospitalId = String(req.body?.hospital_id || '').trim();
-    const password = String(req.body?.password || 'Pharma@Demo2026');
+    const password = String(req.body?.password || '');
 
-    if (!email || !fullName || !hospitalId || password.length < 8) {
-      res.status(400).json({ error: 'Email, full name, hospital, and password (min 8 chars) are required.' });
+    if (!email || !isValidEmail(email) || !fullName || !hospitalId || password.length < 8) {
+      res.status(400).json({ error: 'Valid email, full name, hospital, and password (min 8 chars) are required.' });
       return;
     }
     const exists = db.prepare('SELECT id FROM users WHERE LOWER(email) = ?').get(email);
@@ -2658,10 +2743,14 @@ export function createApiRouter(): express.Router {
       db.prepare("SELECT u.*, h.name as hospital_name FROM users u LEFT JOIN hospitals h ON h.id = u.hospital_id WHERE u.role = 'admin' ORDER BY u.is_primary_admin DESC, u.created_at DESC").all() as any[]
     ).map(formatUserRow);
 
-    const invitations = (db.prepare('SELECT * FROM invitations ORDER BY created_at DESC').all() as any[]).map((inv) => ({
-      ...inv,
-      permissions: safeJsonParse<AdminPermission[]>(inv.permissions_json, []),
-    }));
+    const invitations = (db.prepare('SELECT * FROM invitations ORDER BY created_at DESC').all() as any[]).map((inv) => {
+      const { temp_password_hint: _omitted, ...safeInv } = inv;
+      return {
+        ...safeInv,
+        temp_password_hint: null,
+        permissions: safeJsonParse<AdminPermission[]>(inv.permissions_json, []),
+      };
+    });
 
     res.json({ members: admins, invitations });
   });
@@ -2672,11 +2761,11 @@ export function createApiRouter(): express.Router {
     const fullName = String(req.body?.full_name || '').trim();
     const designation = String(req.body?.designation || '').trim();
     const role: UserRole = req.body?.role === 'reviewer' ? 'reviewer' : 'admin';
-    const permissions = Array.isArray(req.body?.permissions) ? req.body.permissions.map(String) : ['dashboard_access'];
-    const tempPassword = String(req.body?.password || 'MedTrust@Team2026').trim();
+    const permissions = sanitizeAdminPermissions(req.body?.permissions, ['dashboard_access']);
+    const tempPassword = String(req.body?.password || '').trim();
 
-    if (!email || !fullName || !designation || tempPassword.length < 8) {
-      res.status(400).json({ error: 'Email, full name, designation, and temporary password (min 8 chars) are required.' });
+    if (!email || !isValidEmail(email) || !fullName || !designation || tempPassword.length < 8) {
+      res.status(400).json({ error: 'Valid email, full name, designation, and initial password (min 8 chars) are required.' });
       return;
     }
 
@@ -2713,7 +2802,7 @@ export function createApiRouter(): express.Router {
         user.id,
         user.full_name,
         newUserId,
-        tempPassword,
+        null,
         now
       );
 
@@ -2737,7 +2826,7 @@ export function createApiRouter(): express.Router {
 
     tx();
     broadcastEvent('team_updated', { userId: newUserId });
-    res.status(201).json({ ok: true, id: inviteId, userId: newUserId, email, tempPassword });
+    res.status(201).json({ ok: true, id: inviteId, userId: newUserId, email });
   });
 
   router.patch('/team/:userId', requireAuth, requireRoles('admin'), requireAdminPerm('manage_team'), (req: AuthedRequest, res: Response) => {
@@ -2754,8 +2843,8 @@ export function createApiRouter(): express.Router {
     }
 
     const permissions = Array.isArray(req.body?.permissions)
-      ? req.body.permissions.map(String)
-      : safeJsonParse<string[]>(target.permissions_json, []);
+      ? sanitizeAdminPermissions(req.body.permissions, [])
+      : safeJsonParse<AdminPermission[]>(target.permissions_json, []);
     const status = ['Active', 'Suspended', 'Inactive'].includes(req.body?.status) ? req.body.status : target.status;
     const designation = req.body?.designation ? String(req.body.designation).trim() : target.designation;
 
@@ -2857,6 +2946,10 @@ export function createApiRouter(): express.Router {
   // --- Reports & Stockout Predictions ---
   router.get('/reports', requireAuth, (req: AuthedRequest, res: Response) => {
     const user = req.user!;
+    if (user.role === 'reviewer') {
+      res.status(403).json({ error: 'Compliance reviewers do not have access to operational inventory reports.' });
+      return;
+    }
     if (user.role === 'admin' && !hasAdminPermission(user, 'view_reports')) {
       res.status(403).json({ error: 'Missing permission: view_reports' });
       return;
@@ -3051,6 +3144,46 @@ export function createApiRouter(): express.Router {
   });
 
   return router;
+}
+
+const VALID_ADMIN_PERMISSIONS = new Set<AdminPermission>([
+  'dashboard_access',
+  'view_hospitals',
+  'edit_hospitals',
+  'manage_pharmacists',
+  'view_inventory',
+  'edit_inventory',
+  'view_requests',
+  'manage_transfers',
+  'view_maps',
+  'view_reports',
+  'export_reports',
+  'manage_announcements',
+  'view_activity_logs',
+  'manage_team',
+]);
+
+function isValidEmail(email: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
+}
+
+function sanitizeDocumentFileName(raw: unknown): string | null {
+  const input = String(raw || 'Registration_Certificate.pdf').trim();
+  if (!input || input.length > 180) return null;
+  if (input.includes('..') || input.includes('/') || input.includes('\\') || input.includes('\0')) {
+    return null;
+  }
+  const allowedExt = /\.(pdf|png|jpe?g|webp)$/i;
+  if (!allowedExt.test(input)) return null;
+  return input.replace(/[^a-zA-Z0-9._\-\s()]/g, '_');
+}
+
+function sanitizeAdminPermissions(raw: unknown, fallback: AdminPermission[]): AdminPermission[] {
+  if (!Array.isArray(raw)) return fallback;
+  const filtered = raw
+    .map((p) => String(p) as AdminPermission)
+    .filter((p) => VALID_ADMIN_PERMISSIONS.has(p));
+  return Array.from(new Set(filtered));
 }
 
 function bodyStrOrNull(v: unknown): string | null {

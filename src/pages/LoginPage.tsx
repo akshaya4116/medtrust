@@ -182,7 +182,7 @@ export function LoginPage() {
               </div>
 
               {error && (
-                <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-[#FCE5E5] text-[#991B1B] text-xs font-medium">
+                <div role="alert" aria-live="assertive" className="mb-4 px-3.5 py-2.5 rounded-lg bg-[#FCE5E5] text-[#991B1B] text-xs font-medium">
                   {error}
                 </div>
               )}
@@ -271,14 +271,14 @@ export function LoginPage() {
               </div>
 
               {error && (
-                <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-[#FCE5E5] text-[#991B1B] text-xs font-medium">
+                <div role="alert" aria-live="assertive" className="mb-4 px-3.5 py-2.5 rounded-lg bg-[#FCE5E5] text-[#991B1B] text-xs font-medium">
                   {error}
                 </div>
               )}
 
               {regSuccess && (
-                <div className="mb-4 p-3.5 rounded-xl bg-[#DDF3E6] text-[#166534] text-xs flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <div role="status" aria-live="polite" className="mb-4 p-3.5 rounded-xl bg-[#DDF3E6] text-[#166534] text-xs flex items-start gap-2.5">
+                  <CheckCircle2 aria-hidden="true" className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
                     <div className="font-semibold">Application Submitted</div>
                     <p className="mt-0.5">{regSuccess}</p>
@@ -289,8 +289,9 @@ export function LoginPage() {
               <form onSubmit={handleRegister} className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#253449] mb-1">Hospital Name *</label>
+                    <label htmlFor="reg-name" className="block text-xs font-medium text-[#253449] mb-1">Hospital Name *</label>
                     <input
+                      id="reg-name"
                       required
                       value={regForm.name}
                       onChange={(e) => setRegForm({ ...regForm, name: e.target.value })}
@@ -299,8 +300,9 @@ export function LoginPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#253449] mb-1">Registration Number *</label>
+                    <label htmlFor="reg-number" className="block text-xs font-medium text-[#253449] mb-1">Registration Number *</label>
                     <input
+                      id="reg-number"
                       required
                       value={regForm.registration_number}
                       onChange={(e) => setRegForm({ ...regForm, registration_number: e.target.value })}
@@ -312,8 +314,9 @@ export function LoginPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#253449] mb-1">HFR ID (Optional)</label>
+                    <label htmlFor="reg-hfr" className="block text-xs font-medium text-[#253449] mb-1">HFR ID (Optional)</label>
                     <input
+                      id="reg-hfr"
                       value={regForm.hfr_id}
                       onChange={(e) => setRegForm({ ...regForm, hfr_id: e.target.value })}
                       placeholder="IN361000..."
@@ -321,8 +324,9 @@ export function LoginPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#253449] mb-1">Bed Capacity *</label>
+                    <label htmlFor="reg-beds" className="block text-xs font-medium text-[#253449] mb-1">Bed Capacity *</label>
                     <input
+                      id="reg-beds"
                       type="number"
                       min={10}
                       required
@@ -335,8 +339,9 @@ export function LoginPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#253449] mb-1">Contact Person *</label>
+                    <label htmlFor="reg-contact" className="block text-xs font-medium text-[#253449] mb-1">Contact Person *</label>
                     <input
+                      id="reg-contact"
                       required
                       value={regForm.contact_person}
                       onChange={(e) => setRegForm({ ...regForm, contact_person: e.target.value })}
@@ -345,8 +350,9 @@ export function LoginPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#253449] mb-1">Phone Number *</label>
+                    <label htmlFor="reg-phone" className="block text-xs font-medium text-[#253449] mb-1">Phone Number *</label>
                     <input
+                      id="reg-phone"
                       required
                       value={regForm.phone}
                       onChange={(e) => setRegForm({ ...regForm, phone: e.target.value })}
@@ -358,8 +364,9 @@ export function LoginPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#253449] mb-1">Official Email *</label>
+                    <label htmlFor="reg-email" className="block text-xs font-medium text-[#253449] mb-1">Official Email *</label>
                     <input
+                      id="reg-email"
                       type="email"
                       required
                       value={regForm.email}
@@ -369,8 +376,9 @@ export function LoginPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#253449] mb-1">Account Password *</label>
+                    <label htmlFor="reg-password" className="block text-xs font-medium text-[#253449] mb-1">Account Password *</label>
                     <input
+                      id="reg-password"
                       type="password"
                       required
                       minLength={8}
@@ -383,8 +391,9 @@ export function LoginPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#253449] mb-1">Street Address *</label>
+                  <label htmlFor="reg-address" className="block text-xs font-medium text-[#253449] mb-1">Street Address *</label>
                   <input
+                    id="reg-address"
                     required
                     value={regForm.address}
                     onChange={(e) => setRegForm({ ...regForm, address: e.target.value })}

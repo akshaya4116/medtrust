@@ -14,6 +14,15 @@ import {
 } from '../components/ui';
 import type { Hospital, InventoryItem, Transfer, TransferStatus } from '../types';
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function routeColorForStatus(status: TransferStatus): string {
   switch (status) {
     case 'Pending':
@@ -216,7 +225,7 @@ export function CityMapPage({ onNavigate }: { onNavigate: (path: string) => void
       arrowMarker.on('click', handleSelectTransfer);
 
       hitLine.bindTooltip(
-        `${t.id}: ${t.medicine_name} (${t.quantity} ${t.medicine_unit}) — ${t.sender_hospital_name} → ${t.receiver_hospital_name} [${t.status}]`,
+        `${escapeHtml(t.id)}: ${escapeHtml(t.medicine_name)} (${t.quantity} ${escapeHtml(t.medicine_unit)}) — ${escapeHtml(t.sender_hospital_name)} → ${escapeHtml(t.receiver_hospital_name)} [${escapeHtml(t.status)}]`,
         { sticky: true }
       );
     });
@@ -251,7 +260,7 @@ export function CityMapPage({ onNavigate }: { onNavigate: (path: string) => void
       });
 
       const marker = L.marker([h.latitude, h.longitude], { icon }).addTo(group);
-      marker.bindTooltip(`${h.name} (${h.verification_status})`, { direction: 'top', offset: [0, -14] });
+      marker.bindTooltip(`${escapeHtml(h.name)} (${escapeHtml(h.verification_status)})`, { direction: 'top', offset: [0, -14] });
       marker.on('click', () => {
         setSelectedTransfer(null);
         setSelectedHospital(h);

@@ -69,6 +69,7 @@ Real historical daily consumption data (at least 3 recorded days per hospital-me
 | **Import / Export** | SheetJS (`xlsx ^0.18.5`) for `.xlsx`/`.xls`/`.csv` parsing and template export |
 | **Backend** | Node.js (v22+), Express 4 (`^4.21.2`), `dotenv` (`^17.2.3`), Server-Sent Events (`/api/events`) |
 | **Database** | SQLite (`better-sqlite3 ^13.2.0`) in WAL mode with foreign keys & ACID transactions |
+| **Testing & Coverage** | Vitest (`^5.1.2`), `@vitest/coverage-v8` (`^5.1.2`), React Testing Library (`@testing-library/react`), `happy-dom` (`^21.0.4`) |
 | **Build Tooling** | Vite 8 (`^8.3.0`), `tsx` (`^4.21.0`), TypeScript |
 
 ---
@@ -110,10 +111,22 @@ Real historical daily consumption data (at least 3 recorded days per hospital-me
 │       ├── AdminManagePage.tsx       # Hospitals, Pharmacists, Users, Team Permissions & Logs
 │       ├── ReportsPage.tsx           # Role-scoped charts, risk overview & CSV report export
 │       └── NotificationsProfilePage.tsx # Notification Center, Profiles & Account Settings
+├── tests/
+│   ├── helpers/
+│   │   ├── vitest-setup.ts           # Pre-import temp SQLite path guard preventing tests from ever touching medtrust.db
+│   │   └── test-server.ts            # Isolated Express + temporary SQLite test harness with automatic teardown
+│   ├── auth-security.test.ts         # Login, scrypt hashing, sessions, RBAC, hospital isolation & admin permissions
+│   ├── auth-override-revocation.test.ts # Env password overrides & Administrator Global Session Revocation
+│   ├── inventory.test.ts             # Inventory CRUD, stock updates, expiry status, bulk import & SQL injection safety
+│   ├── requests-transfers.test.ts    # Request workflows, transfer lifecycle, atomic settlement & rollback safety
+│   ├── ai-intelligence.test.ts       # WMA/OLS stats, stockout predictions, surplus, matching & Gemini fallback
+│   ├── hospital-verification.test.ts # Registration validation, reviewer decisions & verified network eligibility
+│   └── frontend-api-ui.test.tsx      # API client, CSV formula sanitization, ARIA UI components & Settings revocation UI
 ├── .env.example                      # Environment variable template (GEMINI_API_KEY, APP_URL)
 ├── index.html                        # HTML entry point & typography imports
-├── package.json                      # Dependencies & npm scripts
-└── vite.config.ts                    # Vite + Tailwind v4 configuration
+├── package.json                      # Dependencies & npm scripts (dev, build, lint, test, test:coverage)
+├── vite.config.ts                    # Vite + Tailwind v4 configuration
+└── vitest.config.ts                  # Vitest + V8 coverage configuration (isolated forks)
 ```
 
 ---
@@ -167,10 +180,13 @@ npm run build
 NODE_ENV=production PORT=3000 npm run start
 ```
 
-### Type-Checking
+### Type-Checking & Automated Tests
 
 ```bash
-npm run lint
+npm run lint           # TypeScript strict type-checking (tsc --noEmit)
+npm test               # Run all automated unit, API, security, AI & frontend tests
+npm run test:watch     # Run Vitest in interactive watch mode
+npm run test:coverage  # Run tests with V8 code coverage report (text + coverage/ HTML)
 ```
 
 ---
@@ -209,7 +225,8 @@ Nine development accounts are pre-seeded in `server/db.ts` so developers and aut
 - **Role-Scoped AI Isolation:** Hospital and Pharmacist users can only view private stockout forecasts for their own hospital (cross-hospital forecast requests return `403`), and Compliance Reviewers are restricted from private hospital inventory intelligence (`403`).
 - **Server-Side Gemini Proxy & Key Protection:** `@google/genai` executes solely on the Express server using permission-scoped SQLite context; `GEMINI_API_KEY` is never exposed in frontend bundles or API responses, and upstream error messages are sanitized.
 - **Human Approval & Graceful AI Fallback:** Hospital matching recommendations require explicit human confirmation via the standard request workflow, and Gemini outages degrade cleanly (`503`) without interrupting core inventory or statistical forecasting modules.
-- **Transactional Integrity:** Inventory modifications, request acceptance, and transfer delivery execute inside `better-sqlite3` transactions to enforce non-negative quantities, block expired batch transfers, and prevent duplicate stock deductions or additions.
+- **Transactional Integrity:** Inventory modifications, request acceptance, transfer delivery, password changes, and global session revocation execute inside `better-sqlite3` transactions to enforce non-negative quantities, block expired batch transfers, prevent duplicate stock deductions/additions, and roll back cleanly on failure.
+- **Defense-in-Depth Hardening:** Express disables `x-powered-by` and emits defensive headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`); certificate uploads validate filenames and extensions; CSV exports neutralize spreadsheet formula injection; Leaflet map tooltips escape dynamic strings; and invitation records never persist plaintext temporary passwords.
 - **Parameterized Queries:** All database operations across core and AI tables use prepared statements.
 
 ---
@@ -225,6 +242,48 @@ The following end-to-end checks were executed and verified against the running a
 - **Live Grounded Gemini AI Assistant:** Verified server-side Gemini replies reference actual SQLite hospitals and medicines within the user's scope, return grounding metadata, and contain zero `GEMINI_API_KEY` exposure in API payloads or compiled `dist/` assets.
 - **RBAC & Cross-Hospital Access Control:** Verified unauthenticated `/api/ai/predictions` returns `401`, cross-hospital queries from Hospital and Pharmacist accounts return `403`, Reviewer access to private AI inventory routes returns `403`, and Administrator network access works as permitted.
 - **Build, Startup & Regression Preservation:** Verified `npm run lint` (`tsc --noEmit`), `npm run build`, and production `NODE_ENV=production node server.ts` startup on Node.js 22, while confirming existing login, inventory, requests, transfers, notifications, City Map routes, and pre-existing SQLite records remain intact.
+
+---
+
+## Automated Testing & Coverage
+
+MedTrust includes an automated test suite built on **Vitest 5**, **`@vitest/coverage-v8`**, **React Testing Library**, and **`happy-dom`**, chosen for native compatibility with Vite 8, React 19, TypeScript, ES modules, and Node.js 22.
+
+### Test Database Isolation
+
+- **Live Database Safety:** Automated tests **never** read from, write to, reset, or delete the workspace `medtrust.db` file.
+- **Two-Layer Isolation Guard:**
+  1. `tests/helpers/vitest-setup.ts` sets `MEDTRUST_DB_PATH` inside `os.tmpdir()` before any server module is imported.
+  2. `createIsolatedTestServer()` (`tests/helpers/test-server.ts`) boots an ephemeral Express instance on `127.0.0.1:0` with a unique temporary SQLite database in `os.tmpdir()`, asserts at runtime that `better-sqlite3` opened the temporary path rather than `medtrust.db`, clears production password and Gemini env overrides by default, and deletes the temporary database (`-wal`/`-shm` included) in `afterAll()`.
+
+### Test Suites & Categories
+
+| Test File | Coverage Area |
+| :--- | :--- |
+| `tests/auth-security.test.ts` | Password hashing/verification (`scrypt`), login/logout, `401` enforcement, security headers, password-change session invalidation, Reviewer restrictions, cross-hospital isolation, notification ownership, granular admin permissions, credential hardening, and primary admin protection. |
+| `tests/auth-override-revocation.test.ts` | `MEDTRUST_ADMIN_PASSWORD` / `MEDTRUST_REVIEWER_PASSWORD` startup overrides, Administrator Global Session Revocation confirmation & RBAC guards, immediate `401` across all roles, preservation of all operational/AI tables, and non-exposure of tokens/passwords in responses and audit logs. |
+| `tests/inventory.test.ts` | Adding batches, duplicate batch rejection, negative quantity & bad date validation, expiry/stock status classification, stock updates with audit transactions & unusual-drop alerts, CSV/Excel bulk import (`add_new`, `update_existing`, 500-row cap), cross-hospital `403`, and SQL injection payload safety. |
+| `tests/requests-transfers.test.ts` | Self-request & unverified hospital blocking, `Mark Under Review`, `Suggest Quantity`, `Reject`, `Cancel`, `Partially Accept`, transfer milestone role enforcement, atomic delivery settlement (exact sender deduction + receiver credit + paired transactions), duplicate delivery prevention, expired batch blocking, and transactional rollback on insufficient stock. |
+| `tests/ai-intelligence.test.ts` | WMA/OLS unit tests (including empty-array guard), honest insufficient-data handling (`<3` daily records), unlocking forecasts with real consumption logs, opt-in labelled sample series, surplus safety-stock protection & expired/`<=7d` exclusion, 100-point hospital matching without auto-creating requests/transfers, Gemini `503` fallback when unconfigured, and mocked grounded assistant persistence/history clearing. |
+| `tests/hospital-verification.test.ts` | Public hospital registration validation, certificate filename path-traversal/extension blocking, duplicate email `409`, reviewer document verification & decision transitions, and network eligibility enforcement before vs. after `Verified` status. |
+| `tests/frontend-api-ui.test.tsx` | `apiRequest` Bearer token & `ApiError` handling, `escapeCsvCell` formula neutralization, date formatters, accessible `Modal` (`role="dialog"`, `Escape`), keyboard-activatable `StatCard`, `ToastViewport` (`role="alert"`), role/permission sidebar navigation (`AppShell` skip-link & `aria-current`), `LoginPage` sign-in/registration flows, and `SettingsPage` Global Session Revocation confirmation modal. |
+
+### Latest Measured Test & Coverage Results
+
+Executed via `npm run test:coverage` (Vitest 5.1.2 + V8 coverage):
+
+- **Test Files:** `7 passed (7)`
+- **Tests:** `45 passed, 0 failed, 0 skipped (45)`
+- **Measured V8 Coverage (configured server + tested frontend modules):**
+  - **Overall:** `74.64%` Statements · `63.45%` Branches · `64.30%` Functions · `75.96%` Lines
+  - **Backend (`server/`):** `79.86%` Statements · `66.80%` Branches · `76.74%` Functions · `80.69%` Lines (`server/ai-engine.ts`: `95.19%` Stmts / `97.18%` Lines; `server/ai-db.ts`: `93.33%` Stmts / `100%` Funcs; `server/db.ts`: `92.15%` Stmts / `100%` Funcs; `server/ai-routes.ts`: `79.60%` Stmts; `server/ai-gemini.ts`: `76.56%` Stmts; `server/routes.ts`: `73.99%` Stmts)
+  - **Frontend Tested Modules:** `src/components/ui.tsx` (`90.19%` Stmts / `94.44%` Funcs), `src/pages/LoginPage.tsx` (`80.39%` Stmts), `src/lib/api.ts` (`66.03%` Stmts / `83.33%` Branches), `src/context/AuthContext.tsx` (`59.79%` Stmts), `src/components/AppShell.tsx` (`47.29%` Stmts), `src/pages/NotificationsProfilePage.tsx` (`20.97%` Stmts)
+
+### Known Testing Limitations
+
+- **No Headless Browser E2E Suite:** Frontend UI tests run in `happy-dom` with React Testing Library rather than Playwright/Cypress against a real browser engine; Leaflet map rendering (`CityMapPage.tsx`) and Recharts SVG layout geometry are not covered by headless browser assertions.
+- **Unmocked Page Coverage:** Feature pages such as `DashboardPage.tsx`, `InventoryPage.tsx`, `RequestsPage.tsx`, `TransfersPage.tsx`, `AiIntelligencePage.tsx`, `AdminManagePage.tsx`, `ReviewerPage.tsx`, `ReportsPage.tsx`, and `CityMapPage.tsx` are covered indirectly via backend API integration tests rather than individual component render tests.
+- **External Gemini Network Calls:** Automated tests mock `@google/genai` for configured chat flows and test real server-side `503` fallback behavior when `GEMINI_API_KEY` is absent; live upstream Gemini API responses are not invoked during CI/offline test runs.
 
 ---
 

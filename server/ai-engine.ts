@@ -163,6 +163,14 @@ export function computeConsumptionStats(dailyValues: number[]): {
   trend: 'Rising' | 'Stable' | 'Declining';
 } {
   const n = dailyValues.length;
+  if (n === 0) {
+    return {
+      simpleAverage: 0,
+      weightedAverage: 0,
+      slopePerDay: 0,
+      trend: 'Stable',
+    };
+  }
   const simpleAverage = dailyValues.reduce((s, v) => s + v, 0) / n;
 
   // Linearly weighted moving average: more recent days carry proportionally higher weight (1..n)

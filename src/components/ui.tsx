@@ -61,9 +61,20 @@ export function StatCard({
     critical: 'bg-[#FCE5E5] text-[#991B1B]',
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!onClick) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onClick();
+    }
+  };
+
   return (
     <div
       onClick={onClick}
+      onKeyDown={handleKeyDown}
+      role={onClick ? 'button' : undefined}
+      tabIndex={onClick ? 0 : undefined}
       className={`bg-white rounded-xl border border-[#E7EDF2] p-4 shadow-[0_1px_2px_rgba(37,52,73,0.03)] transition-all duration-150 ${
         onClick ? 'cursor-pointer hover:border-[#A8DCCB] hover:-translate-y-0.5' : ''
       }`}
@@ -129,6 +140,20 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
+  const titleId = React.useId();
+  const descId = React.useId();
+
+  React.useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, onClose]);
+
   return (
     <AnimatePresence>
       {open && (
@@ -139,9 +164,15 @@ export function Modal({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.16 }}
             onClick={onClose}
+            aria-hidden="true"
             className="fixed inset-0 bg-[#253449]/30 backdrop-blur-[2px]"
           />
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            aria-describedby={subtitle ? descId : undefined}
+            tabIndex={-1}
             initial={{ opacity: 0, scale: 0.97, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.97, y: 8 }}
@@ -150,8 +181,8 @@ export function Modal({
           >
             <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-[#E7EDF2]">
               <div>
-                <h2 className="text-lg font-semibold text-[#253449]">{title}</h2>
-                {subtitle && <p className="text-xs text-[#718096] mt-0.5">{subtitle}</p>}
+                <h2 id={titleId} className="text-lg font-semibold text-[#253449]">{title}</h2>
+                {subtitle && <p id={descId} className="text-xs text-[#718096] mt-0.5">{subtitle}</p>}
               </div>
               <button
                 type="button"
@@ -209,11 +240,17 @@ export function ToastViewport({
   onDismiss: (id: string) => void;
 }) {
   return (
-    <div className="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+    <div
+      role="region"
+      aria-label="Status notifications"
+      aria-live="polite"
+      className="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 max-w-sm w-full pointer-events-none"
+    >
       <AnimatePresence>
         {toasts.map((t) => (
           <motion.div
             key={t.id}
+            role={t.tone === 'error' ? 'alert' : 'status'}
             initial={{ opacity: 0, y: 12, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.96 }}
@@ -227,16 +264,17 @@ export function ToastViewport({
             }`}
           >
             {t.tone === 'error' ? (
-              <AlertCircle className="w-4 h-4 text-[#991B1B] shrink-0" />
+              <AlertCircle aria-hidden="true" className="w-4 h-4 text-[#991B1B] shrink-0" />
             ) : t.tone === 'info' ? (
-              <Info className="w-4 h-4 text-[#1D557A] shrink-0" />
+              <Info aria-hidden="true" className="w-4 h-4 text-[#1D557A] shrink-0" />
             ) : (
-              <CheckCircle2 className="w-4 h-4 text-[#1E6B57] shrink-0" />
+              <CheckCircle2 aria-hidden="true" className="w-4 h-4 text-[#1E6B57] shrink-0" />
             )}
             <span className="text-sm text-[#253449] font-medium flex-1">{t.title}</span>
             <button
               type="button"
               onClick={() => onDismiss(t.id)}
+              aria-label="Dismiss notification"
               className="text-[#718096] hover:text-[#253449]"
             >
               <X className="w-3.5 h-3.5" />
