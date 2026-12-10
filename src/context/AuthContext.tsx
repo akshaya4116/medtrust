@@ -13,6 +13,7 @@ interface AuthContextValue {
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  clearSessionLocally: (notice?: string) => void;
   refreshUser: () => Promise<void>;
   hasPermission: (perm: AdminPermission) => boolean;
   notifications: NotificationItem[];
@@ -93,6 +94,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const clearSessionLocally = useCallback(
+    (notice?: string) => {
+      setAuthToken(null);
+      setUser(null);
+      setNotifications([]);
+      setUnreadCount(0);
+      window.history.pushState({}, '', '/login');
+      if (notice) {
+        notify(notice, 'info');
+      }
+    },
+    [notify]
+  );
+
   const logout = useCallback(async () => {
     try {
       if (getAuthToken()) {
@@ -101,12 +116,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    setAuthToken(null);
-    setUser(null);
-    setNotifications([]);
-    setUnreadCount(0);
-    window.history.pushState({}, '', '/login');
-  }, []);
+    clearSessionLocally();
+  }, [clearSessionLocally]);
 
   const hasPermission = useCallback(
     (perm: AdminPermission) => {
@@ -144,6 +155,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshNotifications();
       refreshUser();
     });
+    es.addEventListener('session_revoked', () => {
+      es.close();
+      clearSessionLocally('All active sessions were revoked by an administrator. Please sign in again.');
+    });
 
     // Fallback light polling every 25s
     const poll = setInterval(() => {
@@ -154,7 +169,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       es.close();
       clearInterval(poll);
     };
-  }, [user?.id, refreshNotifications, refreshUser]);
+  }, [user?.id, refreshNotifications, refreshUser, clearSessionLocally]);
 
   return (
     <AuthContext.Provider
@@ -163,6 +178,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         login,
         logout,
+        clearSessionLocally,
         refreshUser,
         hasPermission,
         notifications,

@@ -48,6 +48,23 @@ export function broadcastEvent(eventType: string, payload: Record<string, unknow
   }
 }
 
+function closeAllSseSessions(): void {
+  const data = JSON.stringify({
+    type: 'session_revoked',
+    message: 'All active sessions were revoked by an administrator. Please sign in again.',
+    timestamp: new Date().toISOString(),
+  });
+  for (const res of Array.from(sseClients)) {
+    try {
+      res.write(`event: session_revoked\ndata: ${data}\n\n`);
+      res.end();
+    } catch {
+      // ignore already closed stream
+    }
+    sseClients.delete(res);
+  }
+}
+
 // --- Helpers ---
 function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
@@ -2945,6 +2962,91 @@ export function createApiRouter(): express.Router {
       lowStockItems: allInv.filter((i) => i.stock_status === 'Low Stock' || i.stock_status === 'Critical'),
       nearExpiryItems: allInv.filter((i) => i.is_near_expiry || i.is_expired),
       recommendations,
+    });
+  });
+
+  // --- Production Session Revocation (Administrator Only) ---
+  router.get('/admin/sessions/summary', requireAuth, (req: AuthedRequest, res: Response) => {
+    const user = req.user!;
+    if (user.role !== 'admin' || (!user.is_primary_admin && !hasAdminPermission(user, 'manage_team'))) {
+      res.status(403).json({ error: 'Only an authorized Administrator can inspect active session counts.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const activeStats = db
+      .prepare(
+        `SELECT COUNT(*) as activeSessionCount, COUNT(DISTINCT user_id) as affectedUserCount
+         FROM sessions
+         WHERE expires_at > ?`
+      )
+      .get(nowIso) as { activeSessionCount: number; affectedUserCount: number };
+
+    const totalStats = db.prepare('SELECT COUNT(*) as totalStoredSessions FROM sessions').get() as {
+      totalStoredSessions: number;
+    };
+
+    res.json({
+      activeSessionCount: Number(activeStats?.activeSessionCount || 0),
+      affectedUserCount: Number(activeStats?.affectedUserCount || 0),
+      totalStoredSessions: Number(totalStats?.totalStoredSessions || 0),
+    });
+  });
+
+  router.post('/admin/sessions/revoke-all', requireAuth, (req: AuthedRequest, res: Response) => {
+    const user = req.user!;
+    if (user.role !== 'admin' || (!user.is_primary_admin && !hasAdminPermission(user, 'manage_team'))) {
+      res.status(403).json({ error: 'Only an authorized Administrator can revoke all active sessions.' });
+      return;
+    }
+
+    const confirmed = req.body?.confirm === true;
+    const confirmationText = String(req.body?.confirmation_text || '').trim().toUpperCase();
+    if (!confirmed || confirmationText !== 'REVOKE ALL SESSIONS') {
+      res.status(400).json({
+        error: 'Explicit confirmation is required. Send confirm: true and confirmation_text: "REVOKE ALL SESSIONS".',
+      });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+
+    const revokeTx = db.transaction(() => {
+      const activeStats = db
+        .prepare(
+          `SELECT COUNT(*) as activeCount, COUNT(DISTINCT user_id) as userCount
+           FROM sessions
+           WHERE expires_at > ?`
+        )
+        .get(nowIso) as { activeCount: number; userCount: number };
+
+      const deleteResult = db.prepare('DELETE FROM sessions').run();
+      const revokedCount = Number(deleteResult.changes || 0);
+      const activeCount = Number(activeStats?.activeCount || 0);
+      const userCount = Number(activeStats?.userCount || 0);
+
+      // Record auditable security event without logging any session tokens or credentials
+      logActivity(
+        user,
+        'Revoked All Active Sessions',
+        'Security',
+        null,
+        `Administrator invalidated ${revokedCount} stored session record(s) (${activeCount} active across ${userCount} user account(s)). All users must sign in again.`
+      );
+
+      return { revokedCount, activeCount, userCount };
+    });
+
+    const summary = revokeTx();
+    closeAllSseSessions();
+
+    res.json({
+      ok: true,
+      revokedSessionsCount: summary.revokedCount,
+      activeSessionsRevoked: summary.activeCount,
+      affectedUsersCount: summary.userCount,
+      requiresFreshLogin: true,
+      message: 'All active sessions have been revoked. Please sign in again.',
     });
   });
 

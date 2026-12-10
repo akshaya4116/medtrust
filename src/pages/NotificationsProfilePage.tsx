@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, Building2, Camera, CheckCheck, Lock, LogOut, Trash2 } from 'lucide-react';
+import { Bell, Building2, Camera, CheckCheck, Lock, LogOut, ShieldAlert, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, formatDateTime } from '../lib/api';
 import {
   Avatar,
   EmptyState,
+  Modal,
   PageHeader,
   StatusTag,
   SurfaceCard,
@@ -443,9 +444,21 @@ export function ProfilePage() {
 
 // ================= SETTINGS PAGE =================
 export function SettingsPage() {
-  const { user, refreshUser, logout, notify } = useAuth();
+  const { user, refreshUser, logout, clearSessionLocally, hasPermission, notify } = useAuth();
   const [pwdForm, setPwdForm] = useState({ current_password: '', new_password: '', confirm_password: '' });
   const [pwdSaving, setPwdSaving] = useState(false);
+
+  const canRevokeAllSessions =
+    user?.role === 'admin' && (user.is_primary_admin || hasPermission('manage_team'));
+
+  const [sessionSummary, setSessionSummary] = useState<{
+    activeSessionCount: number;
+    affectedUserCount: number;
+    totalStoredSessions: number;
+  } | null>(null);
+  const [revokeModalOpen, setRevokeModalOpen] = useState(false);
+  const [revokeConfirmText, setRevokeConfirmText] = useState('');
+  const [revokingAll, setRevokingAll] = useState(false);
 
   const [prefs, setPrefs] = useState(
     user?.notification_prefs || {
@@ -457,6 +470,50 @@ export function SettingsPage() {
     }
   );
   const [prefsSaving, setPrefsSaving] = useState(false);
+
+  useEffect(() => {
+    if (!canRevokeAllSessions) return;
+    apiRequest<{
+      activeSessionCount: number;
+      affectedUserCount: number;
+      totalStoredSessions: number;
+    }>('/admin/sessions/summary')
+      .then(setSessionSummary)
+      .catch(() => {
+        // non-blocking summary load
+      });
+  }, [canRevokeAllSessions]);
+
+  const handleRevokeAllSessions = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (revokeConfirmText.trim().toUpperCase() !== 'REVOKE ALL SESSIONS') {
+      notify('Type REVOKE ALL SESSIONS to confirm.', 'error');
+      return;
+    }
+    setRevokingAll(true);
+    try {
+      const res = await apiRequest<{
+        ok: boolean;
+        revokedSessionsCount: number;
+        affectedUsersCount: number;
+      }>('/admin/sessions/revoke-all', {
+        method: 'POST',
+        body: {
+          confirm: true,
+          confirmation_text: revokeConfirmText.trim(),
+        },
+      });
+      setRevokeModalOpen(false);
+      setRevokeConfirmText('');
+      clearSessionLocally(
+        `Revoked ${res.revokedSessionsCount} session(s) across ${res.affectedUsersCount} user(s). Please sign in again.`
+      );
+    } catch (err: any) {
+      notify(err.message || 'Could not revoke active sessions.', 'error');
+    } finally {
+      setRevokingAll(false);
+    }
+  };
 
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -577,6 +634,42 @@ export function SettingsPage() {
         </div>
       </SurfaceCard>
 
+      {canRevokeAllSessions && (
+        <SurfaceCard className="border-[#F5C2C2] space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-[#991B1B]" />
+                <h3 className="text-sm font-semibold text-[#253449]">
+                  Administrator Global Session Revocation
+                </h3>
+              </div>
+              <p className="text-xs text-[#718096] leading-relaxed">
+                Immediately invalidate all active sign-in tokens across every MedTrust role (Administrators, Reviewers, Hospitals, and Pharmacists). All operational records, inventory, requests, transfers, logs, and AI data remain completely preserved.
+              </p>
+              {sessionSummary && (
+                <p className="text-xs font-medium text-[#253449] pt-1 tabular-nums">
+                  Currently active sessions:{' '}
+                  <span className="font-bold text-[#991B1B]">{sessionSummary.activeSessionCount}</span> across{' '}
+                  <span className="font-bold">{sessionSummary.affectedUserCount}</span> signed-in account(s).
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRevokeConfirmText('');
+                setRevokeModalOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-[#991B1B] text-white hover:bg-[#7F1D1D] transition-colors whitespace-nowrap shrink-0"
+            >
+              <ShieldAlert className="w-4 h-4" />
+              Revoke All Active Sessions
+            </button>
+          </div>
+        </SurfaceCard>
+      )}
+
       <SurfaceCard className="flex items-center justify-between gap-4">
         <div>
           <h3 className="text-sm font-semibold text-[#253449]">Session Control</h3>
@@ -591,6 +684,60 @@ export function SettingsPage() {
           Sign Out
         </button>
       </SurfaceCard>
+
+      <Modal
+        open={revokeModalOpen}
+        onClose={() => {
+          if (!revokingAll) setRevokeModalOpen(false);
+        }}
+        title="Confirm Global Session Revocation"
+        subtitle="This security action invalidates every active session token and requires all users to sign in again."
+      >
+        <form onSubmit={handleRevokeAllSessions} className="space-y-4">
+          <div className="rounded-xl bg-[#FCE5E5]/60 border border-[#F5C2C2] p-3.5 text-xs text-[#991B1B] space-y-1.5">
+            <div className="font-semibold">What happens when you confirm:</div>
+            <ul className="list-disc pl-4 space-y-1">
+              <li>Every active session token in the database is invalidated immediately (subsequent requests return HTTP 401).</li>
+              <li>Your current Administrator session will also end and require a fresh sign-in.</li>
+              <li>No hospitals, users, medicines, inventory, stock transactions, requests, transfers, notifications, activity logs, or AI records will be modified or deleted.</li>
+            </ul>
+          </div>
+
+          <div>
+            <label htmlFor="revoke-confirm-input" className="block text-xs font-semibold text-[#253449] mb-1.5">
+              Type <span className="font-mono text-[#991B1B]">REVOKE ALL SESSIONS</span> to confirm
+            </label>
+            <input
+              id="revoke-confirm-input"
+              type="text"
+              required
+              autoComplete="off"
+              value={revokeConfirmText}
+              onChange={(e) => setRevokeConfirmText(e.target.value)}
+              placeholder="REVOKE ALL SESSIONS"
+              className={inputClass}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              disabled={revokingAll}
+              onClick={() => setRevokeModalOpen(false)}
+              className={secondaryBtnClass}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={revokingAll || revokeConfirmText.trim().toUpperCase() !== 'REVOKE ALL SESSIONS'}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-[#991B1B] text-white hover:bg-[#7F1D1D] disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              {revokingAll ? 'Revoking Sessions...' : 'Revoke All Active Sessions'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
