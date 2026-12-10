@@ -66,7 +66,7 @@ Real historical daily consumption data (at least 3 recorded days per hospital-me
 | **Frontend** | React 19 (`^19.0.1`), TypeScript (`^7.0.2`), Tailwind CSS v4 (`^4.3.3`), Motion (`^12.23.24`), Lucide React (`^0.546.0`) |
 | **Maps & Charts** | Leaflet (`^1.9.4`) + OpenStreetMap (`tile.openstreetmap.org`), Recharts (`^3.11.3`) |
 | **AI & Forecasting** | Google Gemini API via `@google/genai` (`^2.4.0`, `gemini-4-hydrogen`), Linearly Weighted Moving Average (WMA) & Ordinary Least Squares (OLS) trend engine, Haversine multi-factor hospital matching |
-| **Import / Export** | SheetJS (`xlsx ^0.18.5`) for `.xlsx`/`.xls`/`.csv` parsing and template export |
+| **Import / Export** | SheetJS (`xlsx 0.20.3` official patched release) for `.xlsx`/`.xls`/`.csv` parsing and template export |
 | **Backend** | Node.js (v22+), Express 4 (`^4.21.2`), `dotenv` (`^17.2.3`), Server-Sent Events (`/api/events`) |
 | **Database** | SQLite (`better-sqlite3 ^13.2.0`) in WAL mode with foreign keys & ACID transactions |
 | **Testing & Coverage** | Vitest (`^5.1.2`), `@vitest/coverage-v8` (`^5.1.2`), React Testing Library (`@testing-library/react`), `happy-dom` (`^21.0.4`) |
@@ -91,7 +91,8 @@ Real historical daily consumption data (at least 3 recorded days per hospital-me
 │   ├── index.css                     # Tailwind CSS v4 light-theme design tokens & Leaflet styles
 │   ├── types.ts                      # Shared TypeScript interfaces, admin permissions & AI intelligence types
 │   ├── lib/
-│   │   └── api.ts                    # In-memory Bearer token HTTP client & CSV/date helpers
+│   │   ├── api.ts                    # In-memory Bearer token HTTP client & CSV/date helpers
+│   │   └── spreadsheet.ts            # Hardened CSV/XLSX/XLS file validation, parsing, row validation & templates
 │   ├── context/
 │   │   └── AuthContext.tsx           # Auth state, SSE live synchronization, notifications, toasts
 │   ├── components/
@@ -121,6 +122,7 @@ Real historical daily consumption data (at least 3 recorded days per hospital-me
 │   ├── requests-transfers.test.ts    # Request workflows, transfer lifecycle, atomic settlement & rollback safety
 │   ├── ai-intelligence.test.ts       # WMA/OLS stats, stockout predictions, surplus, matching & Gemini fallback
 │   ├── hospital-verification.test.ts # Registration validation, reviewer decisions & verified network eligibility
+│   ├── spreadsheet-import.test.ts    # CSV/XLSX/XLS parsing, templates, malformed/oversized files & bulk import limits
 │   └── frontend-api-ui.test.tsx      # API client, CSV formula sanitization, ARIA UI components & Settings revocation UI
 ├── .env.example                      # Environment variable template (GEMINI_API_KEY, APP_URL)
 ├── index.html                        # HTML entry point & typography imports

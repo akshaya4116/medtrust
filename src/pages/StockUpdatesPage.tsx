@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import * as XLSX from 'xlsx';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -12,6 +11,11 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest, downloadCsv, formatDate, formatDateTime } from '../lib/api';
+import {
+  downloadSampleInventoryTemplate,
+  parseAndValidateInventoryFile,
+  type ParsedImportRow,
+} from '../lib/spreadsheet';
 import {
   EmptyState,
   LoadingBlock,
@@ -37,18 +41,6 @@ const UPDATE_TYPES: StockUpdateType[] = [
   'Damaged Stock',
 ];
 
-interface ParsedImportRow {
-  rowIndex: number;
-  medicine_name: string;
-  category: string;
-  batch_number: string;
-  manufacturer: string;
-  available_quantity: number | string;
-  minimum_required: number | string;
-  expiry_date: string;
-  unit: string;
-  errors: string[];
-}
 
 export function StockUpdatesPage({ historyOnly = false }: { historyOnly?: boolean }) {
   const { syncVersion, notify } = useAuth();
@@ -153,113 +145,24 @@ export function StockUpdatesPage({ historyOnly = false }: { historyOnly?: boolea
 
   // --- CSV / Excel Template & Parsing ---
   const downloadSampleTemplate = (format: 'csv' | 'xlsx') => {
-    const sampleData = [
-      {
-        medicine_name: 'Epinephrine Injection',
-        category: 'Emergency & Critical Care',
-        batch_number: 'EPI-26NEW1',
-        manufacturer: 'Cipla Critical Care',
-        available_quantity: 120,
-        minimum_required: 60,
-        expiry_date: '2027-08-15',
-        unit: 'Ampoules',
-      },
-      {
-        medicine_name: 'Ceftriaxone IV',
-        category: 'Antibiotics',
-        batch_number: 'CEF-26NEW2',
-        manufacturer: 'Sun Pharma',
-        available_quantity: 180,
-        minimum_required: 90,
-        expiry_date: '2027-06-30',
-        unit: 'Vials',
-      },
-    ];
-
-    if (format === 'csv') {
-      downloadCsv(
-        'medtrust_inventory_template.csv',
-        Object.keys(sampleData[0]),
-        sampleData.map((r) => Object.values(r))
-      );
-    } else {
-      const ws = XLSX.utils.json_to_sheet(sampleData);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Inventory');
-      XLSX.writeFile(wb, 'medtrust_inventory_template.xlsx');
-    }
+    downloadSampleInventoryTemplate(format);
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!/\.(csv|xlsx|xls)$/i.test(file.name)) {
-      notify('Unsupported file format. Please upload a .csv, .xlsx, or .xls file.', 'error');
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      notify('File exceeds the 2 MB upload limit. Split large inventories into smaller batches.', 'error');
-      return;
-    }
-    setImportFileName(file.name);
     setImportResult(null);
 
     try {
-      const buf = await file.arrayBuffer();
-      const wb = XLSX.read(buf, { type: 'array' });
-      const sheet = wb.Sheets[wb.SheetNames[0]];
-      const rawRows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: '' });
-
-      const seenKeys = new Set<string>();
-      const existingKeys = new Set(inventory.map((i) => `${i.medicine_name.toLowerCase()}::${i.batch_number.toUpperCase()}`));
-
-      const validated: ParsedImportRow[] = rawRows.map((raw, idx) => {
-        const medicine_name = String(raw.medicine_name || raw['Medicine Name'] || '').trim();
-        const category = String(raw.category || raw['Category'] || 'Emergency & Critical Care').trim();
-        const batch_number = String(raw.batch_number || raw['Batch Number'] || '').trim().toUpperCase();
-        const manufacturer = String(raw.manufacturer || raw['Manufacturer'] || '').trim();
-        const available_quantity = raw.available_quantity ?? raw['Available Quantity'] ?? '';
-        const minimum_required = raw.minimum_required ?? raw['Minimum Required'] ?? '';
-        const expiry_date = String(raw.expiry_date || raw['Expiry Date'] || '').trim();
-        const unit = String(raw.unit || raw['Unit'] || 'Units').trim();
-
-        const errs: string[] = [];
-        if (!medicine_name) errs.push('Missing medicine name');
-        if (!batch_number) errs.push('Missing batch number');
-        if (!manufacturer) errs.push('Missing manufacturer');
-        const qNum = Number(available_quantity);
-        const mNum = Number(minimum_required);
-        if (available_quantity === '' || !Number.isFinite(qNum) || qNum < 0) errs.push('Invalid available quantity');
-        if (minimum_required === '' || !Number.isFinite(mNum) || mNum < 0) errs.push('Invalid min required');
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry_date) || isNaN(Date.parse(expiry_date))) {
-          errs.push('Invalid expiry date (use YYYY-MM-DD)');
-        }
-        const key = `${medicine_name.toLowerCase()}::${batch_number}`;
-        if (medicine_name && batch_number) {
-          if (seenKeys.has(key)) errs.push('Duplicate row in file');
-          seenKeys.add(key);
-          if (importMode === 'add_new' && existingKeys.has(key)) {
-            errs.push('Batch already exists (switch to Update Existing to modify)');
-          }
-        }
-
-        return {
-          rowIndex: idx + 1,
-          medicine_name,
-          category,
-          batch_number,
-          manufacturer,
-          available_quantity,
-          minimum_required,
-          expiry_date,
-          unit,
-          errors: errs,
-        };
-      });
-
+      const validated = await parseAndValidateInventoryFile(file, inventory, importMode);
+      setImportFileName(file.name);
       setParsedRows(validated);
-    } catch {
-      notify('Could not parse file. Please upload a valid CSV or Excel (.xlsx) file.', 'error');
+    } catch (err: any) {
+      setImportFileName('');
+      setParsedRows([]);
+      notify(err?.message || 'Could not parse file. Please upload a valid CSV or Excel (.xlsx, .xls) file.', 'error');
+    } finally {
+      e.target.value = '';
     }
   };
 
