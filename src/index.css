@@ -1,0 +1,91 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-canvas: #F7F9FC;
+  --color-surface: #FFFFFF;
+  --color-mint: #A8DCCB;
+  --color-mint-soft: #EAF7F1;
+  --color-mint-deep: #1E6B57;
+  --color-sky: #C9E5F5;
+  --color-sky-soft: #EDF5FC;
+  --color-sky-deep: #1D557A;
+  --color-ink: #253449;
+  --color-ink-muted: #718096;
+  --color-line: #E7EDF2;
+  --color-success-bg: #DDF3E6;
+  --color-success-ink: #166534;
+  --color-warning-bg: #FFF1D6;
+  --color-warning-ink: #92400E;
+  --color-critical-bg: #FCE5E5;
+  --color-critical-ink: #991B1B;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: #F7F9FC;
+    color: #253449;
+    font-family: var(--font-sans);
+  }
+
+  h1, h2, h3, h4, h5 {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle light scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #F7F9FC;
+}
+::-webkit-scrollbar-thumb {
+  background: #D5E0EA;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #B8C7D6;
+}
+
+/* Leaflet light-theme refinements */
+.leaflet-container {
+  font-family: var(--font-sans);
+  background: #EDF5FC;
+  z-index: 1;
+}
+.leaflet-popup-content-wrapper {
+  border-radius: 12px;
+  border: 1px solid #E7EDF2;
+  box-shadow: 0 10px 25px -5px rgba(37, 52, 73, 0.12);
+  color: #253449;
+  padding: 2px;
+}
+.leaflet-popup-tip {
+  background: #FFFFFF;
+}
+
+@keyframes dash-flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+.transfer-route-animated {
+  animation: dash-flow 1.4s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .transfer-route-animated {
+    animation: none;
+  }
+}
