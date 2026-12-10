@@ -141,10 +141,11 @@ export function CityMapPage({ onNavigate }: { onNavigate: (path: string) => void
       zoomControl: true,
     });
 
-    // Clean light OpenStreetMap / Carto Voyager tiles
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      maxZoom: 18,
+    // Standard OpenStreetMap tiles
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors',
+      maxZoom: 19,
     }).addTo(map);
 
     layerGroupRef.current = L.layerGroup().addTo(map);
