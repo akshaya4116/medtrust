@@ -31,6 +31,7 @@ import {
   PanelLeftOpen,
   LogOut,
   ChevronRight,
+  BrainCircuit,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Avatar } from './ui';
@@ -48,6 +49,7 @@ export function getNavItemsForUser(user: User): NavItem[] {
   if (user.role === 'admin') {
     const all: NavItem[] = [
       { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, requiredPerm: 'dashboard_access' },
+      { path: '/ai-intelligence', label: 'MedTrust AI Intelligence', icon: BrainCircuit, requiredPerm: 'view_inventory' },
       { path: '/hospitals', label: 'Hospital Management', icon: Building2, requiredPerm: 'view_hospitals' },
       { path: '/pharmacists', label: 'Pharmacist Management', icon: UserCheck, requiredPerm: 'manage_pharmacists' },
       { path: '/users', label: 'User Management', icon: Users, requiredPerm: 'manage_team' },
@@ -83,6 +85,7 @@ export function getNavItemsForUser(user: User): NavItem[] {
   if (user.role === 'hospital') {
     return [
       { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+      { path: '/ai-intelligence', label: 'MedTrust AI Intelligence', icon: BrainCircuit },
       { path: '/profile', label: 'My Profile', icon: UserCircle },
       { path: '/inventory', label: 'My Inventory', icon: Package },
       { path: '/stock-updates', label: 'Stock Updates', icon: RefreshCw },
@@ -103,6 +106,7 @@ export function getNavItemsForUser(user: User): NavItem[] {
   // Pharmacist
   return [
     { path: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { path: '/ai-intelligence', label: 'MedTrust AI Intelligence', icon: BrainCircuit },
     { path: '/profile', label: 'My Profile', icon: UserCircle },
     { path: '/inventory', label: 'Medicine Inventory', icon: Package },
     { path: '/add-medicine', label: 'Add Medicine', icon: PlusCircle },

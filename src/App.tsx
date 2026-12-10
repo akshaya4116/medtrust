@@ -19,6 +19,7 @@ import { CityMapPage } from './pages/CityMapPage';
 import { ReviewerPage } from './pages/ReviewerPage';
 import { AdminManagePage } from './pages/AdminManagePage';
 import { ReportsPage } from './pages/ReportsPage';
+import { AiIntelligencePage } from './pages/AiIntelligencePage';
 import { NotificationsPage, ProfilePage, SettingsPage } from './pages/NotificationsProfilePage';
 import type { RedistributionRecommendation } from './types';
 
@@ -99,6 +100,8 @@ function MedTrustRouter() {
     switch (currentPath) {
       case '/dashboard':
         return <DashboardPage onNavigate={navigate} onPrefillRequest={handlePrefillRequest} />;
+      case '/ai-intelligence':
+        return <AiIntelligencePage onNavigate={navigate} />;
       case '/inventory':
         return (
           <InventoryPage

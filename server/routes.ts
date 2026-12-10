@@ -9,8 +9,10 @@ import {
   haversineKm,
 } from './db.ts';
 import type { AdminPermission, UserRole } from '../src/types.ts';
+import { invalidateAiCache } from './ai-engine.ts';
+import { captureDailyInventorySnapshots, recordConsumptionEntry } from './ai-db.ts';
 
-interface AuthUser {
+export interface AuthUser {
   id: string;
   email: string;
   full_name: string;
@@ -27,7 +29,7 @@ interface AuthUser {
   created_at: string;
 }
 
-interface AuthedRequest extends Request {
+export interface AuthedRequest extends Request {
   user?: AuthUser;
   token?: string;
 }
@@ -81,7 +83,7 @@ function formatUserRow(row: any): AuthUser {
   };
 }
 
-function hasAdminPermission(user: AuthUser, perm: AdminPermission): boolean {
+export function hasAdminPermission(user: AuthUser, perm: AdminPermission): boolean {
   if (user.role !== 'admin') return false;
   if (user.is_primary_admin) return true;
   return user.permissions.includes(perm);
@@ -101,7 +103,7 @@ function getUserByToken(token: string): AuthUser | null {
   return row ? formatUserRow(row) : null;
 }
 
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
+export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
   const header = req.headers.authorization;
   let token = '';
   if (header && header.startsWith('Bearer ')) {
@@ -145,7 +147,7 @@ function requireAdminPerm(perm: AdminPermission) {
   };
 }
 
-function logActivity(
+export function logActivity(
   actor: { id: string; full_name: string; role: string; hospital_id?: string | null },
   action: string,
   entityType: string,
@@ -1349,6 +1351,8 @@ export function createApiRouter(): express.Router {
       });
 
       tx();
+      captureDailyInventorySnapshots();
+      invalidateAiCache();
       broadcastEvent('inventory_updated', { hospitalId: targetHospitalId, inventoryId: createdInvId });
       res.status(201).json({ ok: true, id: createdInvId });
     } catch (err: any) {
@@ -1498,6 +1502,21 @@ export function createApiRouter(): express.Router {
       });
 
       tx();
+      if ((updateType === 'Stock Reduced' || updateType === 'Medicine Dispatched') && diff < 0) {
+        recordConsumptionEntry({
+          hospitalId: inv.hospital_id,
+          medicineId: inv.medicine_id,
+          inventoryId,
+          recordDate: now.slice(0, 10),
+          quantityConsumed: Math.abs(diff),
+          closingStock: nextQty,
+          source: 'transaction',
+          notes: reason,
+          recordedByName: user.full_name,
+        });
+      }
+      captureDailyInventorySnapshots();
+      invalidateAiCache();
       broadcastEvent('stock_updated', { hospitalId: inv.hospital_id, inventoryId, txnId });
       res.json({ ok: true, transactionId: txnId, previous_quantity: prevQty, updated_quantity: nextQty, quantity_difference: diff });
     } catch (err: any) {
@@ -1703,6 +1722,8 @@ export function createApiRouter(): express.Router {
     });
 
     tx();
+    captureDailyInventorySnapshots();
+    invalidateAiCache();
     broadcastEvent('inventory_updated', { hospitalId: targetHospitalId });
     res.json({
       ok: true,
@@ -1857,6 +1878,7 @@ export function createApiRouter(): express.Router {
     });
 
     tx();
+    invalidateAiCache();
     broadcastEvent('request_created', { requestId: reqId, requesterHospitalId, supplierHospitalId });
     res.status(201).json({ ok: true, id: reqId });
   });
@@ -2133,6 +2155,7 @@ export function createApiRouter(): express.Router {
       });
 
       tx();
+      invalidateAiCache();
       broadcastEvent('request_updated', { requestId: reqId, status: newStatus, transferId: createdTransferId });
       res.json({ ok: true, status: newStatus, transferId: createdTransferId });
     } catch (err: any) {
@@ -2450,6 +2473,8 @@ export function createApiRouter(): express.Router {
       });
 
       tx();
+      captureDailyInventorySnapshots();
+      invalidateAiCache();
       broadcastEvent('transfer_updated', { transferId, status: nextStatus });
       res.json({ ok: true, status: nextStatus });
     } catch (err: any) {

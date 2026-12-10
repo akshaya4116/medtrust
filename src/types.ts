@@ -379,3 +379,161 @@ export interface Announcement {
   created_by_name: string;
   created_at: string;
 }
+
+// --- MedTrust AI Intelligence Types ---
+export type AiRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+
+export interface StockoutPrediction {
+  key: string;
+  hospital_id: string;
+  hospital_name: string;
+  hospital_city: string;
+  hospital_verification_status: string;
+  medicine_id: string;
+  medicine_name: string;
+  category: string;
+  unit: string;
+  current_stock: number;
+  expired_stock: number;
+  minimum_required: number;
+  lead_time_days: number;
+  earliest_valid_expiry: string | null;
+  days_to_earliest_expiry: number | null;
+  pending_incoming_requests: number;
+  incoming_confirmed_transfers: number;
+  outgoing_confirmed_transfers: number;
+  net_projected_stock: number;
+  historical_days_count: number;
+  data_sources: string[];
+  uses_sample_data: boolean;
+  has_sufficient_history: boolean;
+  average_daily_consumption: number | null;
+  weighted_daily_consumption: number | null;
+  consumption_trend: 'Rising' | 'Stable' | 'Declining' | 'Insufficient Data';
+  trend_slope_per_day: number | null;
+  estimated_days_remaining: number | null;
+  estimated_stockout_date: string | null;
+  future_7d_requirement: number | null;
+  future_14d_requirement: number | null;
+  risk_level: AiRiskLevel;
+  confidence: 'High' | 'Moderate' | 'Low' | 'Insufficient Data';
+  calculation_method: string;
+  reasoning: string;
+  ai_insight: string;
+  recommended_action: string;
+  last_updated_at: string;
+}
+
+export interface SurplusAnalysisItem {
+  key: string;
+  hospital_id: string;
+  hospital_name: string;
+  hospital_city: string;
+  medicine_id: string;
+  medicine_name: string;
+  category: string;
+  unit: string;
+  available_quantity: number;
+  estimated_required_quantity: number;
+  safety_stock_quantity: number;
+  committed_outgoing_quantity: number;
+  pending_requests_against_supplier: number;
+  potential_surplus_quantity: number;
+  confirmed_transferable_quantity: number;
+  earliest_expiry_date: string;
+  days_to_expiry: number;
+  is_near_expiry_priority: boolean;
+  uses_sample_data: boolean;
+  calculation_method: string;
+  reasoning: string;
+  potential_receivers: {
+    hospital_id: string;
+    hospital_name: string;
+    risk_level: AiRiskLevel;
+    current_stock: number;
+    estimated_days_remaining: number | null;
+    distance_km: number;
+  }[];
+  last_updated_at: string;
+}
+
+export interface HospitalMatchCandidate {
+  supplier_hospital_id: string;
+  supplier_hospital_name: string;
+  supplier_city: string;
+  supplier_phone: string;
+  supplier_contact: string;
+  source_inventory_id: string;
+  batch_number: string;
+  expiry_date: string;
+  days_to_expiry: number;
+  available_quantity: number;
+  safety_stock_quantity: number;
+  transferable_quantity: number;
+  distance_km: number | null;
+  transport_feasibility: string;
+  supplier_post_transfer_risk: AiRiskLevel;
+  score: number;
+  score_breakdown: {
+    availability_score: number;
+    expiry_score: number;
+    distance_score: number;
+    safety_margin_score: number;
+    urgency_bonus: number;
+  };
+  explanation: string;
+}
+
+export interface HospitalMatchRecommendation {
+  match_id: string;
+  context_type: 'pending_request' | 'stockout_risk';
+  request_id: string | null;
+  urgency: 'Routine' | 'High' | 'Critical';
+  requesting_hospital_id: string;
+  requesting_hospital_name: string;
+  medicine_id: string;
+  medicine_name: string;
+  category: string;
+  unit: string;
+  needed_quantity: number;
+  requester_risk_level: AiRiskLevel;
+  requester_days_remaining: number | null;
+  candidates: HospitalMatchCandidate[];
+  requires_human_approval: true;
+  last_updated_at: string;
+}
+
+export interface AiConversationMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  message: string;
+  grounding: {
+    model: string;
+    scope: string;
+    hospitalScopeName: string | null;
+    recordsAnalyzed: {
+      predictionsCount: number;
+      surplusCount: number;
+      matchingCount: number;
+      pendingRequestsCount: number;
+      activeTransfersCount: number;
+    };
+    usesSampleHistory: boolean;
+    generatedAt: string;
+  } | null;
+  created_at: string;
+}
+
+export interface AiInsightHistoryItem {
+  id: string;
+  module: string;
+  hospital_id: string | null;
+  hospital_name: string;
+  medicine_id: string | null;
+  medicine_name: string;
+  risk_level: string | null;
+  method: string;
+  summary: string;
+  created_at: string;
+}
+

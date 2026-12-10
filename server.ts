@@ -2,11 +2,14 @@ import express from 'express';
 import path from 'path';
 import fs from 'fs';
 import { initSchema, seedDemoData } from './server/db.ts';
+import { initAiSchema } from './server/ai-db.ts';
 import { createApiRouter } from './server/routes.ts';
+import { createAiRouter } from './server/ai-routes.ts';
 
 async function startServer() {
   initSchema();
   seedDemoData();
+  initAiSchema();
 
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
@@ -14,6 +17,7 @@ async function startServer() {
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '4mb' }));
 
+  app.use('/api/ai', createAiRouter());
   app.use('/api', createApiRouter());
 
   const isProduction = process.env.NODE_ENV === 'production';
