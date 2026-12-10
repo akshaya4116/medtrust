@@ -262,30 +262,33 @@ MedTrust includes an automated test suite built on **Vitest 5**, **`@vitest/cove
 
 | Test File | Coverage Area |
 | :--- | :--- |
-| `tests/auth-security.test.ts` | Password hashing/verification (`scrypt`), login/logout, `401` enforcement, security headers, password-change session invalidation, Reviewer restrictions, cross-hospital isolation, notification ownership, granular admin permissions, credential hardening, and primary admin protection. |
+| `tests/ai-intelligence.test.ts` | WMA/OLS unit tests (including empty-array guard), honest insufficient-data handling (`<3` daily records), unlocking forecasts with real consumption logs, opt-in labelled sample series, surplus safety-stock protection & expired/`<=7d` exclusion, 100-point hospital matching without auto-creating requests/transfers, Gemini `503` fallback when unconfigured, and mocked grounded assistant persistence/history clearing. |
 | `tests/auth-override-revocation.test.ts` | `MEDTRUST_ADMIN_PASSWORD` / `MEDTRUST_REVIEWER_PASSWORD` startup overrides, Administrator Global Session Revocation confirmation & RBAC guards, immediate `401` across all roles, preservation of all operational/AI tables, and non-exposure of tokens/passwords in responses and audit logs. |
+| `tests/auth-security.test.ts` | Password hashing/verification (`scrypt`), login/logout, `401` enforcement, security headers, password-change session invalidation, Reviewer restrictions, cross-hospital isolation, notification ownership, granular admin permissions, credential hardening, and primary admin protection. |
+| `tests/frontend-api-ui.test.tsx` | `apiRequest` Bearer token & `ApiError` handling, `escapeCsvCell` formula neutralization, date formatters, accessible `Modal` (`role="dialog"`, `Escape`), keyboard-activatable `StatCard`, `ToastViewport` (`role="alert"`), role/permission sidebar navigation (`AppShell` skip-link & `aria-current`), `LoginPage` sign-in/registration flows, and `SettingsPage` Global Session Revocation confirmation modal. |
+| `tests/hospital-verification.test.ts` | Public hospital registration validation, certificate filename path-traversal/extension blocking, duplicate email `409`, reviewer document verification & decision transitions, and network eligibility enforcement before vs. after `Verified` status. |
 | `tests/inventory.test.ts` | Adding batches, duplicate batch rejection, negative quantity & bad date validation, expiry/stock status classification, stock updates with audit transactions & unusual-drop alerts, CSV/Excel bulk import (`add_new`, `update_existing`, 500-row cap), cross-hospital `403`, and SQL injection payload safety. |
 | `tests/requests-transfers.test.ts` | Self-request & unverified hospital blocking, `Mark Under Review`, `Suggest Quantity`, `Reject`, `Cancel`, `Partially Accept`, transfer milestone role enforcement, atomic delivery settlement (exact sender deduction + receiver credit + paired transactions), duplicate delivery prevention, expired batch blocking, and transactional rollback on insufficient stock. |
-| `tests/ai-intelligence.test.ts` | WMA/OLS unit tests (including empty-array guard), honest insufficient-data handling (`<3` daily records), unlocking forecasts with real consumption logs, opt-in labelled sample series, surplus safety-stock protection & expired/`<=7d` exclusion, 100-point hospital matching without auto-creating requests/transfers, Gemini `503` fallback when unconfigured, and mocked grounded assistant persistence/history clearing. |
-| `tests/hospital-verification.test.ts` | Public hospital registration validation, certificate filename path-traversal/extension blocking, duplicate email `409`, reviewer document verification & decision transitions, and network eligibility enforcement before vs. after `Verified` status. |
-| `tests/frontend-api-ui.test.tsx` | `apiRequest` Bearer token & `ApiError` handling, `escapeCsvCell` formula neutralization, date formatters, accessible `Modal` (`role="dialog"`, `Escape`), keyboard-activatable `StatCard`, `ToastViewport` (`role="alert"`), role/permission sidebar navigation (`AppShell` skip-link & `aria-current`), `LoginPage` sign-in/registration flows, and `SettingsPage` Global Session Revocation confirmation modal. |
+| `tests/spreadsheet-import.test.ts` | Patched SheetJS `0.20.3` version guard, `.xlsx`/`.xls`/`.csv` template export & round-trip parsing, `snake_case` & `Title Case` header mapping, local-timezone Excel `Date` cell normalization, row/duplicate validation (`add_new` vs. `update_existing`), prototype-pollution key stripping, invalid extension/oversized (`> 2 MB`)/malformed file rejection, and 500-row client/server limits. |
 
 ### Latest Measured Test & Coverage Results
 
-Executed via `npm run test:coverage` (Vitest 5.1.2 + V8 coverage):
+Executed locally via `npm run test:coverage` (**Vitest 5.1.2** + V8 coverage):
 
-- **Test Files:** `7 passed (7)`
-- **Tests:** `45 passed, 0 failed, 0 skipped (45)`
+- **Test Framework:** `Vitest 5.1.2`
+- **Test Files:** `8 passed (8)`
+- **Tests:** `54 passed, 0 failed`
 - **Measured V8 Coverage (configured server + tested frontend modules):**
-  - **Overall:** `74.64%` Statements · `63.45%` Branches · `64.30%` Functions · `75.96%` Lines
+  - **Overall:** `75.46%` Statements · `65.03%` Branches · `65.17%` Functions · `76.76%` Lines
+  - **Spreadsheet Parser (`src/lib/spreadsheet.ts`):** `89.18%` Statements · `90.51%` Lines
   - **Backend (`server/`):** `79.86%` Statements · `66.80%` Branches · `76.74%` Functions · `80.69%` Lines (`server/ai-engine.ts`: `95.19%` Stmts / `97.18%` Lines; `server/ai-db.ts`: `93.33%` Stmts / `100%` Funcs; `server/db.ts`: `92.15%` Stmts / `100%` Funcs; `server/ai-routes.ts`: `79.60%` Stmts; `server/ai-gemini.ts`: `76.56%` Stmts; `server/routes.ts`: `73.99%` Stmts)
-  - **Frontend Tested Modules:** `src/components/ui.tsx` (`90.19%` Stmts / `94.44%` Funcs), `src/pages/LoginPage.tsx` (`80.39%` Stmts), `src/lib/api.ts` (`66.03%` Stmts / `83.33%` Branches), `src/context/AuthContext.tsx` (`59.79%` Stmts), `src/components/AppShell.tsx` (`47.29%` Stmts), `src/pages/NotificationsProfilePage.tsx` (`20.97%` Stmts)
+  - **Frontend Tested Modules:** `src/components/ui.tsx` (`90.19%` Stmts / `94.44%` Funcs), `src/lib/spreadsheet.ts` (`89.18%` Stmts / `90.51%` Lines), `src/pages/LoginPage.tsx` (`80.39%` Stmts), `src/lib/api.ts` (`66.03%` Stmts / `83.33%` Branches), `src/context/AuthContext.tsx` (`59.79%` Stmts), `src/components/AppShell.tsx` (`47.29%` Stmts), `src/pages/NotificationsProfilePage.tsx` (`20.97%` Stmts)
 
 ### Known Testing Limitations
 
 - **No Headless Browser E2E Suite:** Frontend UI tests run in `happy-dom` with React Testing Library rather than Playwright/Cypress against a real browser engine; Leaflet map rendering (`CityMapPage.tsx`) and Recharts SVG layout geometry are not covered by headless browser assertions.
 - **Unmocked Page Coverage:** Feature pages such as `DashboardPage.tsx`, `InventoryPage.tsx`, `RequestsPage.tsx`, `TransfersPage.tsx`, `AiIntelligencePage.tsx`, `AdminManagePage.tsx`, `ReviewerPage.tsx`, `ReportsPage.tsx`, and `CityMapPage.tsx` are covered indirectly via backend API integration tests rather than individual component render tests.
-- **External Gemini Network Calls:** Automated tests mock `@google/genai` for configured chat flows and test real server-side `503` fallback behavior when `GEMINI_API_KEY` is absent; live upstream Gemini API responses are not invoked during CI/offline test runs.
+- **External Gemini Network Calls:** Automated tests mock `@google/genai` for configured chat flows and test real server-side `503` fallback behavior when `GEMINI_API_KEY` is absent; live upstream Gemini API responses are not invoked during local/offline test runs.
 
 ---
 
