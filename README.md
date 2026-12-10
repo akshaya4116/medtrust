@@ -138,9 +138,16 @@ Configure required server-side environment variables based on `.env.example` (ne
 ```bash
 GEMINI_API_KEY="YOUR_SERVER_SIDE_GEMINI_API_KEY"
 APP_URL="http://localhost:3000"
+# Optional: isolate automated test runs from medtrust.db
+# MEDTRUST_DB_PATH="/tmp/medtrust-test.db"
+# Optional (Production): override seeded admin/reviewer passwords (min 12 chars)
+# MEDTRUST_ADMIN_PASSWORD=""
+# MEDTRUST_REVIEWER_PASSWORD=""
 ```
 
 - `GEMINI_API_KEY` is read strictly on the backend (`server/ai-gemini.ts`) and is required for the Gemini AI Assistant. It is never exposed in client-side code, Vite `VITE_*` variables, or API responses.
+- `MEDTRUST_DB_PATH` lets automated test suites run against a separate SQLite file without touching the live `medtrust.db` database.
+- `MEDTRUST_ADMIN_PASSWORD` and `MEDTRUST_REVIEWER_PASSWORD` allow production deployments (such as Render) to enforce separate server-side credentials for privileged roles without resetting or recreating existing database records.
 - If `GEMINI_API_KEY` is not set, the Gemini AI Assistant gracefully reports unavailability while stockout prediction, surplus detection, hospital matching, and all core MedTrust modules remain fully functional.
 
 ### Running in Development
@@ -153,7 +160,7 @@ npm run dev
 
 Open `http://localhost:3000` in your browser. On first startup, `server/db.ts` automatically creates `medtrust.db` and seeds the Hyderabad hospital network demo dataset, and `server/ai-db.ts` initializes the additive AI tables without altering existing records.
 
-### Production Build & Start
+### Production Build & Start (Render / Node.js 22+)
 
 ```bash
 npm run build
@@ -168,29 +175,36 @@ npm run lint
 
 ---
 
-## Demo Accounts (Development / Prototype Only)
+## Demo Accounts (Development / Local Testing Only)
 
-These pre-seeded accounts demonstrate every role and hospital-to-hospital workflow:
+Nine development accounts are pre-seeded in `server/db.ts` so developers and automated testing suites can validate all four application roles (**Administrator**, **Reviewer**, **Hospital**, and **Pharmacist**) without using personal emails or production credentials.
 
-| Role | Organization | Email | Password |
+**Credential security policy:**
+- Actual passwords are **not published in `README.md`**. For local development and automated testing, inspect the local `seedDemoData()` setup in `server/db.ts`.
+- Never use personal email accounts or production administrator credentials in automated tests; point test runs to an isolated SQLite file via `MEDTRUST_DB_PATH`.
+- In production deployments (such as Render), set strong server-side `MEDTRUST_ADMIN_PASSWORD` and `MEDTRUST_REVIEWER_PASSWORD` environment variables so production privileged accounts remain strictly separate from development demo credentials, and do not grant public evaluators unrestricted administrator access.
+
+| Role | Organization | Development Demo Email | Access Scope |
 | :--- | :--- | :--- | :--- |
-| **Administrator** | MedTrust Central (Primary) | `admin@medtrust.demo` | `MedTrust@Admin2026` |
-| **Reviewer** | Compliance Team | `reviewer1@medtrust.demo` | `MedTrust@Review2026` |
-| **Reviewer** | Compliance Team | `reviewer2@medtrust.demo` | `MedTrust@Verify2026` |
-| **Hospital** | Sunrise Multi-Specialty Hospital | `sunrise@medtrust.demo` | `Sunrise@Hospital2026` |
-| **Hospital** | CityCare General Hospital | `citycare@medtrust.demo` | `CityCare@Hospital2026` |
-| **Hospital** | GreenLife Medical Center | `greenlife@medtrust.demo` | `GreenLife@Hospital2026` |
-| **Pharmacist** | Sunrise Multi-Specialty Hospital | `pharmacist.sunrise@medtrust.demo` | `Pharma@Sunrise2026` |
-| **Pharmacist** | CityCare General Hospital | `pharmacist.citycare@medtrust.demo` | `Pharma@CityCare2026` |
-| **Pharmacist** | GreenLife Medical Center | `pharmacist.greenlife@medtrust.demo` | `Pharma@GreenLife2026` |
+| **Administrator** | MedTrust Central (Primary) | `admin@medtrust.demo` | Network-wide governance & team permissions (override password in production) |
+| **Reviewer** | Compliance Team | `reviewer1@medtrust.demo` | Hospital application & document verification only (no private inventory access) |
+| **Reviewer** | Compliance Team | `reviewer2@medtrust.demo` | Hospital accreditation review only (no private inventory access) |
+| **Hospital** | Sunrise Multi-Specialty Hospital | `sunrise@medtrust.demo` | Scoped to Sunrise inventory, requests, transfers & own-hospital AI forecasts |
+| **Hospital** | CityCare General Hospital | `citycare@medtrust.demo` | Scoped to CityCare inventory, requests, transfers & own-hospital AI forecasts |
+| **Hospital** | GreenLife Medical Center | `greenlife@medtrust.demo` | Scoped to GreenLife inventory, requests, transfers & own-hospital AI forecasts |
+| **Pharmacist** | Sunrise Multi-Specialty Hospital | `pharmacist.sunrise@medtrust.demo` | Scoped to Sunrise pharmacy operations & own-hospital AI forecasts |
+| **Pharmacist** | CityCare General Hospital | `pharmacist.citycare@medtrust.demo` | Scoped to CityCare pharmacy operations & own-hospital AI forecasts |
+| **Pharmacist** | GreenLife Medical Center | `pharmacist.greenlife@medtrust.demo` | Scoped to GreenLife pharmacy operations & own-hospital AI forecasts |
 
-To reset the database back to its original seeded state, stop the server and delete `medtrust.db` (along with any `-wal`/`-shm` files), then restart.
+> **Database Preservation Notice:** Never delete `medtrust.db` (or its `-wal`/`-shm` files) or run reset scripts in production. SQLite files (`*.db`, `*.db-wal`, `*.db-shm`, `*.sqlite`, `*.sqlite3`) are excluded via `.gitignore` so live databases and session tables are never committed to GitHub. If a database file was previously tracked in a local Git clone, untrack it safely without deleting the file on disk via `git rm --cached medtrust.db medtrust.db-wal medtrust.db-shm`.
 
 ---
 
 ## Architecture & Security Highlights
 
 - **Server-Side Authentication:** Passwords are salted and hashed using `crypto.scryptSync` and verified with `crypto.timingSafeEqual`. Session tokens are opaque server-stored tokens sent via `Authorization: Bearer` headers and held in client memory rather than `localStorage`.
+- **Development vs. Production Credential Separation:** Seeded development accounts remain available locally for 4-role testing, while production deployments can override Administrator and Reviewer passwords via server-side environment variables (`MEDTRUST_ADMIN_PASSWORD`, `MEDTRUST_REVIEWER_PASSWORD`) without resetting existing database records.
+- **Repository & Database Hygiene:** `.gitignore` blocks `*.db`, `*.db-wal`, `*.db-shm`, `*.sqlite`, `*.sqlite3`, and `.env*` (except `.env.example`), preventing accidental exposure of SQLite records, password hashes, or session tokens.
 - **Enforced RBAC & Permissions:** Every `/api/*` and `/api/ai/*` endpoint validates the active session, user role, hospital ownership (`hospital_id`), and granular administrator permissions.
 - **Role-Scoped AI Isolation:** Hospital and Pharmacist users can only view private stockout forecasts for their own hospital (cross-hospital forecast requests return `403`), and Compliance Reviewers are restricted from private hospital inventory intelligence (`403`).
 - **Server-Side Gemini Proxy & Key Protection:** `@google/genai` executes solely on the Express server using permission-scoped SQLite context; `GEMINI_API_KEY` is never exposed in frontend bundles or API responses, and upstream error messages are sanitized.

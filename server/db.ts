@@ -5,6 +5,10 @@ import os from 'os';
 import path from 'path';
 
 function resolveDbPath(): string {
+  const envPath = process.env.MEDTRUST_DB_PATH?.trim();
+  if (envPath) {
+    return path.resolve(envPath);
+  }
   const localPath = path.resolve(process.cwd(), 'medtrust.db');
   try {
     fs.accessSync(process.cwd(), fs.constants.W_OK);
@@ -302,9 +306,32 @@ const ALL_PERMS = [
   'manage_team',
 ];
 
+/**
+ * Applies optional production credential overrides from server-side environment
+ * variables without resetting or deleting any existing database records.
+ * When unset (local development), seeded demo accounts remain unchanged.
+ */
+function applyProductionCredentialOverrides(): void {
+  const prodAdminPwd = process.env.MEDTRUST_ADMIN_PASSWORD?.trim();
+  if (prodAdminPwd && prodAdminPwd.length >= 12) {
+    db.prepare(`UPDATE users SET password_hash = ? WHERE id = 'USR-ADM-001' AND role = 'admin'`).run(
+      hashPassword(prodAdminPwd)
+    );
+  }
+  const prodReviewerPwd = process.env.MEDTRUST_REVIEWER_PASSWORD?.trim();
+  if (prodReviewerPwd && prodReviewerPwd.length >= 12) {
+    db.prepare(`UPDATE users SET password_hash = ? WHERE role = 'reviewer'`).run(
+      hashPassword(prodReviewerPwd)
+    );
+  }
+}
+
 export function seedDemoData(): void {
   const existingUsers = db.prepare('SELECT COUNT(*) as count FROM users').get() as { count: number };
-  if (existingUsers.count > 0) return;
+  if (existingUsers.count > 0) {
+    applyProductionCredentialOverrides();
+    return;
+  }
 
   const certImage = '/src/assets/images/hospital_cert_sample_1796876815132.jpg';
   const adminAvatar = '/src/assets/images/avatar_admin_director_1796876816092.jpg';
@@ -1083,4 +1110,5 @@ export function seedDemoData(): void {
   });
 
   seed();
+  applyProductionCredentialOverrides();
 }
